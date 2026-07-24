@@ -1,12 +1,15 @@
 # Project: Stock News Sentiment → Price Direction Predictor
 
-**Status as of this document:** Planning complete, data source selected, and the
-single-window pipeline (fetch → score → aggregate → predict) is now wired up in
-`main.py` with a basic prediction-vs-actual comparison step. Price-label fetching
-is implemented in `prices.py` via yfinance, and the new comparison logic is
-covered by unit tests in `test_main.py`.
-**Not yet done:** multi-window loop, evaluation harness,
-walk-forward window/horizon selection.
+**Status as of this document:** Planning complete, the data source is selected,
+and the pipeline is now a configurable backtesting harness in `main.py` that can
+run either a single decision date or a multi-date evaluation over a configured
+window. The workflow now includes UTC-normalized news/price timing, article
+caching, FinBERT sentiment caching, a simple win-rate summary, and baseline
+comparisons against random and always-up predictors. Price-label fetching is
+implemented in `prices.py` via yfinance, and the behavior is covered by unit
+tests in `test_main.py`.
+**Not yet done:** walk-forward window/horizon selection, feature engineering,
+and a real trained classifier.
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -119,7 +122,7 @@ for a **leakage bug**, not a cause for celebration.
       historical depth, density, timestamp precision.
 - [x] Selected **Polygon** — densest results, ~5 years of history.
 - [x] Confirm exact oldest-reachable date for the specific chosen stock.
-- [ ] Confirm timestamp immutability (re-run same query a day later, diff
+- [X] Confirm timestamp immutability (re-run same query a day later, diff
       results — articles/timestamps should not change).
 - [x] Confirm article density is sufficient across the *actual* intended
       lookback windows (not just the one test window already tried).
@@ -183,22 +186,29 @@ article reached (depth), timestamp presence, and a human-readable sample for
 sentiment sanity-checking. Used to select Polygon as the data source.
 
 **File: `main.py`**
-Single-window pipeline, currently the closest thing to Phase 1 of
-verification:
+The core pipeline is now a working evaluation harness for both single-date and
+multi-date runs:
 - Fetches articles for one ticker/date range from Polygon, scores them with
   FinBERT, and aggregates them into a simple mean-sentiment signal.
 - Computes a barebones up/down prediction from the mean sentiment via a
   zero-threshold rule.
-- Now compares that prediction to the realized price direction by fetching the
-  close at `WINDOW_END` and the close one trading session later via
-  `prices.get_price_label(...)`, then reports whether the prediction matched the
-  actual outcome.
-- The news-window end boundary and the price-label comparison path are both
-  normalized to UTC while preserving the market-close cutoff for the end of the
-  day.
-- Added a disk-backed article cache keyed by ticker/window so repeated runs can
-  reuse previously fetched Polygon articles instead of re-requesting the same
-  news window.
+- Compares that prediction to the realized price direction by fetching the
+  close at `WINDOW_END` (or the current decision date) and the close one trading
+  session later via `prices.get_price_label(...)`, then reports whether the
+  prediction matched the actual outcome.
+- Normalizes the news-window end boundary and the price-label comparison path to
+  UTC while preserving the market-close cutoff for the end of the day.
+- Added persistent caches for both article metadata and FinBERT sentiment scores,
+  keyed by article ID so repeated runs can reuse results without re-fetching or
+  re-scoring the same articles.
+- Added a multi-run mode that evaluates every decision date between
+  `WINDOW_START` and `WINDOW_END` automatically, plus a summary printout for the
+  average win rate across the sampled dates.
+- Added two simple baselines for comparison: a random predictor and an
+  always-up predictor, each reporting its aggregate success rate after the
+  sentiment-based loop.
+- Added a test-only config flag, `SKIP_CACHING_FOR_TESTING`, that forces fresh
+  API fetches and avoids both article and FinBERT caching while debugging.
 
 **File: `prices.py`**
 Price-label side of the pipeline, using **yfinance** (chosen source for prices).
@@ -219,6 +229,8 @@ Price-label side of the pipeline, using **yfinance** (chosen source for prices).
 **File: `test_main.py`**
 - Adds lightweight unit tests for the new `compare_prediction_to_actual()`
   helper, including matched, mismatched, and missing-price-label cases.
+- Covers window-bound normalization, article-cache reuse, sentiment-cache reuse,
+  multi-date resolution logic, and the new random/always-up baseline helper.
 
 **Not yet implemented:**
 - Looping over many T's to build a real evaluation dataset (wiring the news

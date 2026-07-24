@@ -11,6 +11,7 @@ Run:
   python polygon_finbert.py
 """
 
+import random
 import requests
 import json
 import os
@@ -28,7 +29,7 @@ POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
 CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
 ARTICLE_CACHE_PATH = "article_cache.json"
-RUN_MODE = "single"  # "single" or "multi"
+RUN_MODE = "multi"  # "single" or "multi"
 DECISION_DATE = "2023-04-29"  # used when RUN_MODE == "single"
 LOOKBACK_DAYS = 3  # number of trading days of news history to include before T
 PREDICTION_HORIZON_DAYS = 1  # number of trading sessions ahead to compare
@@ -401,6 +402,54 @@ class FinBertScorer:
 
 
 # ---------- Stage C: put it together ---------------------------------------
+def evaluate_random_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS, rng=None):
+    """Run a random-up/down baseline across multiple decision dates and report aggregate success rate."""
+    if rng is None:
+        rng = random.choice
+
+    success_count = 0
+    sample_count = 0
+    for decision_date in decision_dates:
+        price_info = get_price_label(ticker, decision_date, horizon_days=horizon_days)
+        if price_info is None:
+            continue
+
+        prediction = rng(["up", "down"])
+        comparison = compare_prediction_to_actual(prediction, price_info["label"])
+        sample_count += 1
+        if comparison.get("matched"):
+            success_count += 1
+
+    success_rate = (success_count / sample_count) if sample_count else 0.0
+    return {
+        "sample_count": sample_count,
+        "success_count": success_count,
+        "success_rate": success_rate,
+    }
+
+
+def evaluate_always_up_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run a deterministic always-up baseline across multiple decision dates and report aggregate success rate."""
+    success_count = 0
+    sample_count = 0
+    for decision_date in decision_dates:
+        price_info = get_price_label(ticker, decision_date, horizon_days=horizon_days)
+        if price_info is None:
+            continue
+
+        comparison = compare_prediction_to_actual("up", price_info["label"])
+        sample_count += 1
+        if comparison.get("matched"):
+            success_count += 1
+
+    success_rate = (success_count / sample_count) if sample_count else 0.0
+    return {
+        "sample_count": sample_count,
+        "success_count": success_count,
+        "success_rate": success_rate,
+    }
+
+
 def run_single_window(ticker, window_end, scorer, horizon_days=PREDICTION_HORIZON_DAYS):
     """Run the single-window sentiment pipeline for one decision date."""
     print(f"\n=== Evaluating {ticker} at {window_end} ===")
@@ -488,6 +537,16 @@ def main(run_mode=RUN_MODE, decision_date=DECISION_DATE, validation_dates=None):
             print(f"\nAverage win rate across {len(results)} validation samples: {win_rate:.2%}")
     else:
         print("\nNo validation samples were evaluated.")
+
+    if run_mode != "single":
+        random_baseline_summary = evaluate_random_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
+        always_up_baseline_summary = evaluate_always_up_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
+        print(
+            f"Random baseline success rate across {random_baseline_summary['sample_count']} samples: {random_baseline_summary['success_rate']:.2%}"
+        )
+        print(
+            f"Always-up baseline success rate across {always_up_baseline_summary['sample_count']} samples: {always_up_baseline_summary['success_rate']:.2%}"
+        )
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from main import (
     FinBertScorer,
     build_polygon_window_bounds,
     compare_prediction_to_actual,
+    evaluate_random_baseline,
     fetch_polygon_articles,
     resolve_decision_dates,
     resolve_news_window,
@@ -158,6 +159,19 @@ class ComparePredictionToActualTests(unittest.TestCase):
 
     def test_validation_dates_config_is_removed(self):
         self.assertFalse(hasattr(main, "VALIDATION_DATES"))
+
+    def test_evaluate_random_baseline_reports_success_rate(self):
+        with patch("main.get_price_label") as price_label:
+            price_label.side_effect = [
+                {"label": "up", "return": 0.1},
+                {"label": "down", "return": -0.1},
+            ]
+
+            summary = evaluate_random_baseline("NVDA", ["2026-06-03", "2026-06-04"], rng=lambda choices: "up")
+
+        self.assertEqual(summary["sample_count"], 2)
+        self.assertEqual(summary["success_count"], 1)
+        self.assertEqual(summary["success_rate"], 0.5)
 
     def test_resolve_news_window_uses_configured_lookback(self):
         self.assertEqual(resolve_news_window("2026-06-03", lookback_days=1), datetime(2026, 6, 2, 4, 0, tzinfo=timezone.utc))
