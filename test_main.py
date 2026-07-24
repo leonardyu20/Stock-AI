@@ -1,0 +1,167 @@
+import json
+import os
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+import main
+from main import (
+    FinBertScorer,
+    build_polygon_window_bounds,
+    compare_prediction_to_actual,
+    fetch_polygon_articles,
+    resolve_decision_dates,
+    resolve_news_window,
+)
+
+
+class ComparePredictionToActualTests(unittest.TestCase):
+    def test_window_end_is_capped_at_market_close(self):
+        start_dt, end_dt = build_polygon_window_bounds("2026-03-09", "2026-03-09")
+        self.assertEqual(start_dt, datetime(2026, 3, 9, 4, 0, tzinfo=timezone.utc))
+        self.assertEqual(end_dt, datetime(2026, 3, 9, 20, 0, tzinfo=timezone.utc))
+
+    def test_match_when_labels_are_the_same(self):
+        result = compare_prediction_to_actual("up", "up")
+        self.assertTrue(result["matched"])
+        self.assertEqual(result["status"], "matched")
+
+    def test_miss_when_labels_differ(self):
+        result = compare_prediction_to_actual("up", "down")
+        self.assertFalse(result["matched"])
+        self.assertEqual(result["status"], "miss")
+
+    def test_no_price_label_when_actual_is_unknown(self):
+        result = compare_prediction_to_actual("up", None)
+        self.assertIsNone(result["matched"])
+        self.assertEqual(result["status"], "no_price_label")
+
+    def test_fetch_polygon_articles_uses_cache_when_present(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            cached_articles = [{"id": "cached-1", "time": None, "title": "cached", "description": "body"}]
+            with open(cache_path, "w") as handle:
+                json.dump({"NVDA:2026-06-03:2026-06-03": cached_articles}, handle)
+
+            with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+
+            self.assertEqual(articles, cached_articles)
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_fetch_polygon_articles_reuses_articles_by_timestamp_without_window_key(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            cached_article = {
+                "id": "cached-2",
+                "time": "2026-06-03T04:00:00+00:00",
+                "title": "cached",
+                "description": "body",
+            }
+            with open(cache_path, "w") as handle:
+                json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached-2": cached_article}}}}, handle)
+
+            with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+
+            self.assertEqual(articles[0]["id"], "cached-2")
+            self.assertEqual(articles[0]["time"], datetime(2026, 6, 3, 4, 0, tzinfo=timezone.utc))
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_fetch_polygon_articles_filters_cached_articles_to_the_requested_window(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            cached_articles = [
+                {"id": "in-range", "time": "2026-06-03T04:00:00+00:00", "title": "in", "description": "body"},
+                {"id": "out-of-range", "time": "2026-06-04T04:00:00+00:00", "title": "out", "description": "body"},
+            ]
+            with open(cache_path, "w") as handle:
+                json.dump({"version": 2, "articles": {"NVDA": {"by_id": {article["id"]: article for article in cached_articles}}}}, handle)
+
+            with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+
+            self.assertEqual([article["id"] for article in articles], ["in-range"])
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_fetch_polygon_articles_skips_cache_when_testing_mode_is_enabled(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            with open(cache_path, "w") as handle:
+                json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached": {"id": "cached", "time": "2026-06-03T04:00:00+00:00"}}}}}, handle)
+
+            with patch("main.requests.get") as requests_get:
+                requests_get.return_value.raise_for_status.return_value = None
+                requests_get.return_value.json.return_value = {"results": [{"id": "fresh", "published_utc": "2026-06-03T04:00:00Z", "title": "fresh", "description": "body"}]}
+
+                original_flag = main.SKIP_CACHING_FOR_TESTING
+                main.SKIP_CACHING_FOR_TESTING = True
+                try:
+                    articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+                finally:
+                    main.SKIP_CACHING_FOR_TESTING = original_flag
+
+            self.assertEqual([article["id"] for article in articles], ["fresh"])
+            self.assertEqual(requests_get.call_count, 1)
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_finbert_scores_are_reused_for_the_same_ticker_and_article(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            with patch("main.AutoTokenizer") as tokenizer_cls, patch("main.AutoModelForSequenceClassification") as model_cls:
+                tokenizer_cls.from_pretrained.return_value = object()
+                model_cls.from_pretrained.return_value = type("Model", (), {"eval": lambda self: None})()
+
+                article = {"id": "article-1", "title": "Great news", "description": "Everything looks positive"}
+
+                scorer = FinBertScorer(cache_path=cache_path)
+                with patch.object(FinBertScorer, "_score_text", return_value=0.42):
+                    first_score = scorer.score_all([article], ticker="NVDA")
+                self.assertEqual(len(first_score), 1)
+
+                with patch.object(FinBertScorer, "_score_text", side_effect=AssertionError("_score_text should not be called again")):
+                    second_scorer = FinBertScorer(cache_path=cache_path)
+                    second_score = second_scorer.score_all([article], ticker="NVDA")
+
+                self.assertEqual(second_score[0]["sentiment"], first_score[0]["sentiment"])
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_resolve_decision_dates_for_single_mode(self):
+        self.assertEqual(resolve_decision_dates("single", decision_date="2026-06-03"), ["2026-06-03"])
+
+    def test_resolve_decision_dates_for_multi_mode(self):
+        self.assertEqual(
+            resolve_decision_dates("multi", validation_dates=["2026-06-03", "2026-06-04"]),
+            ["2026-06-03", "2026-06-04"],
+        )
+
+    def test_validation_dates_config_is_removed(self):
+        self.assertFalse(hasattr(main, "VALIDATION_DATES"))
+
+    def test_resolve_news_window_uses_configured_lookback(self):
+        self.assertEqual(resolve_news_window("2026-06-03", lookback_days=1), datetime(2026, 6, 2, 4, 0, tzinfo=timezone.utc))
+
+
+if __name__ == "__main__":
+    unittest.main()
