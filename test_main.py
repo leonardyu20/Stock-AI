@@ -10,6 +10,7 @@ from main import (
     FinBertScorer,
     build_polygon_window_bounds,
     compare_prediction_to_actual,
+    evaluate_price_momentum_baseline,
     evaluate_random_baseline,
     fetch_polygon_articles,
     resolve_decision_dates,
@@ -48,7 +49,7 @@ class ComparePredictionToActualTests(unittest.TestCase):
                 json.dump({"NVDA:2026-06-03:2026-06-03": cached_articles}, handle)
 
             with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
 
             self.assertEqual(articles, cached_articles)
         finally:
@@ -70,7 +71,7 @@ class ComparePredictionToActualTests(unittest.TestCase):
                 json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached-2": cached_article}}}}, handle)
 
             with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
 
             self.assertEqual(articles[0]["id"], "cached-2")
             self.assertEqual(articles[0]["time"], datetime(2026, 6, 3, 4, 0, tzinfo=timezone.utc))
@@ -91,9 +92,29 @@ class ComparePredictionToActualTests(unittest.TestCase):
                 json.dump({"version": 2, "articles": {"NVDA": {"by_id": {article["id"]: article for article in cached_articles}}}}, handle)
 
             with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
 
             self.assertEqual([article["id"] for article in articles], ["in-range"])
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_fetch_polygon_articles_forces_live_api_call_in_single_mode_when_cache_exists(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            with open(cache_path, "w") as handle:
+                json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached": {"id": "cached", "time": "2026-06-03T04:00:00+00:00", "title": "cached", "description": "body"}}}}}, handle)
+
+            with patch("main.requests.get") as requests_get:
+                requests_get.return_value.raise_for_status.return_value = None
+                requests_get.return_value.json.return_value = {"results": [{"id": "fresh", "published_utc": "2026-06-03T04:00:00Z", "title": "fresh", "description": "body"}]}
+
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="single")
+
+            self.assertEqual([article["id"] for article in articles], ["fresh"])
+            self.assertEqual(requests_get.call_count, 1)
         finally:
             if os.path.exists(cache_path):
                 os.remove(cache_path)
@@ -119,6 +140,23 @@ class ComparePredictionToActualTests(unittest.TestCase):
 
             self.assertEqual([article["id"] for article in articles], ["fresh"])
             self.assertEqual(requests_get.call_count, 1)
+        finally:
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
+
+    def test_fetch_polygon_articles_skips_live_api_calls_in_multi_mode_when_cache_is_empty(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
+            cache_path = handle.name
+
+        try:
+            with open(cache_path, "w") as handle:
+                json.dump({"version": 2, "articles": {}}, handle)
+
+            with patch("main.requests.get") as requests_get:
+                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
+
+            self.assertEqual(articles, [])
+            self.assertEqual(requests_get.call_count, 0)
         finally:
             if os.path.exists(cache_path):
                 os.remove(cache_path)
@@ -168,6 +206,23 @@ class ComparePredictionToActualTests(unittest.TestCase):
             ]
 
             summary = evaluate_random_baseline("NVDA", ["2026-06-03", "2026-06-04"], rng=lambda choices: "up")
+
+        self.assertEqual(summary["sample_count"], 2)
+        self.assertEqual(summary["success_count"], 1)
+        self.assertEqual(summary["success_rate"], 0.5)
+
+    def test_evaluate_price_momentum_baseline_reports_success_rate(self):
+        with patch("main.get_price_momentum_signal") as momentum_signal, patch("main.get_price_label") as price_label:
+            momentum_signal.side_effect = [
+                {"label": "up", "return": 0.02},
+                {"label": "down", "return": -0.01},
+            ]
+            price_label.side_effect = [
+                {"label": "down", "return": -0.02},
+                {"label": "down", "return": -0.01},
+            ]
+
+            summary = evaluate_price_momentum_baseline("NVDA", ["2026-06-03", "2026-06-04"])
 
         self.assertEqual(summary["sample_count"], 2)
         self.assertEqual(summary["success_count"], 1)

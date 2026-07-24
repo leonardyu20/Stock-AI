@@ -5,9 +5,9 @@ and the pipeline is now a configurable backtesting harness in `main.py` that can
 run either a single decision date or a multi-date evaluation over a configured
 window. The workflow now includes UTC-normalized news/price timing, article
 caching, FinBERT sentiment caching, a simple win-rate summary, and baseline
-comparisons against random and always-up predictors. Price-label fetching is
-implemented in `prices.py` via yfinance, and the behavior is covered by unit
-tests in `test_main.py`.
+comparisons against random, always-up, and 3-day momentum price predictors.
+Price-label fetching is implemented in `prices.py` via yfinance, and the
+behavior is covered by unit tests in `test_main.py`.
 **Not yet done:** walk-forward window/horizon selection, feature engineering,
 and a real trained classifier.
 
@@ -104,8 +104,8 @@ the real model is evaluated:
 1. **50/50 random** predictor.
 2. **"Always predict up"** — often a *strong* baseline since markets drift
    upward; a real model must beat this, not just beat 50/50.
-3. **Price-only model** (no news at all — e.g. simple momentum/technical
-   features).
+3. **Price-only momentum baseline** (no news at all — currently implemented as
+a simple 3-session momentum signal based on the prior 3 trading sessions).
 
 Write down, in advance, what margin over these baselines counts as "the
 sentiment signal is doing something." Realistic expectation: published
@@ -204,9 +204,9 @@ multi-date runs:
 - Added a multi-run mode that evaluates every decision date between
   `WINDOW_START` and `WINDOW_END` automatically, plus a summary printout for the
   average win rate across the sampled dates.
-- Added two simple baselines for comparison: a random predictor and an
-  always-up predictor, each reporting its aggregate success rate after the
-  sentiment-based loop.
+- Added three simple baselines for comparison: a random predictor, an
+  always-up predictor, and a price-only 3-day momentum predictor, each
+  reporting its aggregate success rate after the sentiment-based loop.
 - Added a test-only config flag, `SKIP_CACHING_FOR_TESTING`, that forces fresh
   API fetches and avoids both article and FinBERT caching while debugging.
 
@@ -230,7 +230,8 @@ Price-label side of the pipeline, using **yfinance** (chosen source for prices).
 - Adds lightweight unit tests for the new `compare_prediction_to_actual()`
   helper, including matched, mismatched, and missing-price-label cases.
 - Covers window-bound normalization, article-cache reuse, sentiment-cache reuse,
-  multi-date resolution logic, and the new random/always-up baseline helper.
+  multi-date resolution logic, and the new random, always-up, and
+  3-day momentum baseline helpers.
 
 **Not yet implemented:**
 - Looping over many T's to build a real evaluation dataset (wiring the news

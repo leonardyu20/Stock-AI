@@ -117,6 +117,63 @@ def _download_daily(ticker, start_date, end_date):
     return close.dropna()
 
 
+def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=0.0):
+    """Compute a simple momentum signal from the prior N trading sessions.
+
+    The signal is based on the return from the close N sessions before the
+    reference session to the reference session itself, using only data that is
+    available as of T. This makes it leakage-safe and suitable as a simple
+    price-based baseline.
+    """
+    T_mkt = _to_market_dt(T)
+
+    start_date = (T_mkt - timedelta(days=15 + lookback_days * 3)).date()
+    end_date = T_mkt.date()
+    closes = _download_daily(ticker, start_date, end_date)
+    if closes.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    closes = closes[[_to_utc_dt(_session_close_dt(d)) <= now for d in closes.index]]
+    if closes.empty:
+        return None
+
+    dates = list(closes.index)
+    ref_idx = None
+    for i, d in enumerate(dates):
+        if _to_utc_dt(_session_close_dt(d)) <= _to_utc_dt(T_mkt):
+            ref_idx = i
+        else:
+            break
+    if ref_idx is None or ref_idx < lookback_days:
+        return None
+
+    prior_idx = ref_idx - lookback_days
+    ref_date = dates[ref_idx]
+    prior_date = dates[prior_idx]
+    ref_close = float(closes.iloc[ref_idx])
+    prior_close = float(closes.iloc[prior_idx])
+    ret = ref_close / prior_close - 1.0
+
+    if abs(ret) < deadband:
+        label = "flat"
+    elif ret > 0:
+        label = "up"
+    else:
+        label = "down"
+
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "prior_date": prior_date.isoformat(),
+        "reference_close": ref_close,
+        "prior_close": prior_close,
+        "return": ret,
+        "label": label,
+    }
+
+
 def get_price_label(ticker, T, horizon_days=1, deadband=0.0):
     """Compute the price-direction label for one (ticker, T).
 

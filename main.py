@@ -19,7 +19,7 @@ from datetime import datetime, time, timedelta, timezone
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
 
-from prices import MARKET_CLOSE, MARKET_TZ, get_price_label
+from prices import MARKET_CLOSE, MARKET_TZ, get_price_label, get_price_momentum_signal
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"
@@ -29,9 +29,9 @@ POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
 CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
 ARTICLE_CACHE_PATH = "article_cache.json"
-RUN_MODE = "multi"  # "single" or "multi"
-DECISION_DATE = "2023-04-29"  # used when RUN_MODE == "single"
-LOOKBACK_DAYS = 3  # number of trading days of news history to include before T
+RUN_MODE = "single"  # "single" or "multi"
+DECISION_DATE = "2023-05-10"  # used when RUN_MODE == "single"
+LOOKBACK_DAYS = 14  # number of trading days of news history to include before T
 PREDICTION_HORIZON_DAYS = 1  # number of trading sessions ahead to compare
 SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing
 # --------------------------------------------------------------------------
@@ -241,18 +241,29 @@ def _get_cached_articles_for_window(cache, ticker, start, end):
 
 
 # ---------- Stage A: fetch articles from Polygon --------------------------
-def fetch_polygon_articles(ticker, start, end, api_key, limit=1000, cache_path=ARTICLE_CACHE_PATH):
+def fetch_polygon_articles(ticker, start, end, api_key, limit=1000, cache_path=ARTICLE_CACHE_PATH, run_mode=None):
     """Returns a list of dicts: id, time (datetime), title, description."""
+    resolved_run_mode = run_mode or RUN_MODE
+
     if SKIP_CACHING_FOR_TESTING:
         print(f"  Testing mode: skipping article cache lookup and write for {ticker} {start}..{end}")
     else:
         cache = _load_json_cache(cache_path)
-        cached_articles = _get_cached_articles_for_window(cache, ticker, start, end)
-        if cached_articles is not None:
-            print(f"  Using cached articles for {ticker} {start}..{end}")
-            return cached_articles
+        if resolved_run_mode == "multi":
+            cached_articles = _get_cached_articles_for_window(cache, ticker, start, end)
+            if cached_articles is not None:
+                print(f"  Using cached articles for {ticker} {start}..{end}")
+                return cached_articles
 
     cache = _load_json_cache(cache_path) if not SKIP_CACHING_FOR_TESTING else {}
+
+    if resolved_run_mode == "multi" and not SKIP_CACHING_FOR_TESTING:
+        normalized_cache = _normalize_article_cache_payload(cache)
+        ticker_cache = normalized_cache.get("articles", {}).get(ticker, {})
+        article_entries = ticker_cache.get("by_id", {})
+        if not article_entries:
+            print(f"  No cached article data for {ticker} {start}..{end}; skipping live Polygon API call in multi mode")
+            return []
 
     start_dt, end_dt = build_polygon_window_bounds(start, end)
     r = requests.get(
@@ -428,6 +439,32 @@ def evaluate_random_baseline(ticker, decision_dates, horizon_days=PREDICTION_HOR
     }
 
 
+def evaluate_price_momentum_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run a 3-day momentum baseline across multiple decision dates and report aggregate success rate."""
+    success_count = 0
+    sample_count = 0
+    for decision_date in decision_dates:
+        signal = get_price_momentum_signal(ticker, decision_date, lookback_days=3)
+        if signal is None:
+            continue
+
+        target_price_info = get_price_label(ticker, decision_date, horizon_days=horizon_days)
+        if target_price_info is None:
+            continue
+
+        comparison = compare_prediction_to_actual(signal["label"], target_price_info["label"])
+        sample_count += 1
+        if comparison.get("matched"):
+            success_count += 1
+
+    success_rate = (success_count / sample_count) if sample_count else 0.0
+    return {
+        "sample_count": sample_count,
+        "success_count": success_count,
+        "success_rate": success_rate,
+    }
+
+
 def evaluate_always_up_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
     """Run a deterministic always-up baseline across multiple decision dates and report aggregate success rate."""
     success_count = 0
@@ -540,12 +577,16 @@ def main(run_mode=RUN_MODE, decision_date=DECISION_DATE, validation_dates=None):
 
     if run_mode != "single":
         random_baseline_summary = evaluate_random_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
-        always_up_baseline_summary = evaluate_always_up_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
         print(
             f"Random baseline success rate across {random_baseline_summary['sample_count']} samples: {random_baseline_summary['success_rate']:.2%}"
         )
+        always_up_baseline_summary = evaluate_always_up_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
         print(
             f"Always-up baseline success rate across {always_up_baseline_summary['sample_count']} samples: {always_up_baseline_summary['success_rate']:.2%}"
+        )
+        price_momentum_summary = evaluate_price_momentum_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
+        print(
+            f"3-day momentum baseline success rate across {price_momentum_summary['sample_count']} samples: {price_momentum_summary['success_rate']:.2%}"
         )
 
 
