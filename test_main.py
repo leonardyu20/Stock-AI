@@ -292,6 +292,28 @@ class ComparePredictionToActualTests(unittest.TestCase):
             self.assertEqual(label["ref_open"], 122.0)
             self.assertEqual(label["future_open"], 123.0)
 
+    def test_price_label_uses_next_trading_day_for_non_trading_dates(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0, 102.0],
+                "Close": [100.5, 101.5, 102.5],
+            },
+            index=pd.Index([
+                datetime(2026, 6, 5).date(),
+                datetime(2026, 6, 8).date(),
+                datetime(2026, 6, 9).date(),
+            ]),
+        )
+
+        with patch("prices._download_daily", return_value=frame):
+            label = prices.get_price_label("NVDA", "2026-06-07", horizon_days=1)
+            momentum = prices.get_price_momentum_signal("NVDA", "2026-06-07", lookback_days=1)
+
+        self.assertEqual(label["ref_date"], "2026-06-08")
+        self.assertEqual(label["future_date"], "2026-06-09")
+        self.assertEqual(momentum["reference_date"], "2026-06-08")
+        self.assertEqual(momentum["prior_date"], "2026-06-05")
+
 
 if __name__ == "__main__":
     unittest.main()

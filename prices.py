@@ -104,6 +104,33 @@ def _coerce_date(value):
     raise TypeError(f"Unsupported date type: {type(value)}")
 
 
+def _resolve_reference_session_index(session_dates, T_mkt):
+    """Pick the reference session for T.
+
+    Trading day:
+      - before market close -> previous session
+      - at/after market close -> same session
+
+    Non-trading day:
+      - use the next available trading session
+    """
+    target_date = T_mkt.date()
+
+    for index, session_date in enumerate(session_dates):
+        if session_date != target_date:
+            continue
+
+        if T_mkt < _session_close_dt(session_date):
+            return index - 1 if index > 0 else None
+        return index
+
+    for index, session_date in enumerate(session_dates):
+        if session_date > target_date:
+            return index
+
+    return None
+
+
 def _normalize_price_cache_payload(payload):
     if isinstance(payload, dict) and payload.get("version") == 1 and isinstance(payload.get("tickers"), dict):
         return payload
@@ -279,12 +306,7 @@ def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=0.0, cache_pa
         return None
 
     dates = list(frame.index)
-    ref_idx = None
-    for i, d in enumerate(dates):
-        if _to_utc_dt(_session_close_dt(d)) <= _to_utc_dt(T_mkt):
-            ref_idx = i
-        else:
-            break
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
     if ref_idx is None or ref_idx < lookback_days:
         return None
 
@@ -339,6 +361,9 @@ def get_price_label(ticker, T, horizon_days=1, deadband=0.0, cache_path=PRICE_CA
         }
     or None if the data can't support a leakage-safe label (T predates available
     history, or the future session hasn't happened / isn't available yet).
+
+    If T falls on a non-trading day, the reference session is the next available
+    trading session instead of the previous one.
     """
     T_mkt = _to_market_dt(T)
 
@@ -364,15 +389,11 @@ def get_price_label(ticker, T, horizon_days=1, deadband=0.0, cache_path=PRICE_CA
 
     dates = list(frame.index)
 
-    # Reference session = last trading date whose close instant is <= T.
-    # (If T is mid-day, today's 16:00 close is in the future, so we stop at
-    #  yesterday -- this is the anti-leakage step.)
-    ref_idx = None
-    for i, d in enumerate(dates):
-        if _to_utc_dt(_session_close_dt(d)) <= _to_utc_dt(T_mkt):
-            ref_idx = i
-        else:
-            break
+    # Reference session:
+    # - trading day before close -> previous session
+    # - trading day at/after close -> same session
+    # - non-trading day -> next available trading session
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
     if ref_idx is None:
         return None  # T is before the earliest close we fetched -- no reference
 

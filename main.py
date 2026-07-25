@@ -23,19 +23,21 @@ from prices import MARKET_CLOSE, MARKET_TZ, PRICE_CACHE_PATH, get_price_label, g
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"
-WINDOW_START = "2023-4-30"
-WINDOW_END = "2023-8-31"
+WINDOW_START = "2023-01-01"
+WINDOW_END = "2023-4-30"
 POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
 CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
 ARTICLE_CACHE_PATH = "article_cache.json"
 RUN_MODE = "multi"  # "single" or "multi"
+RUN_GRID_SEARCH = True  # applies when RUN_MODE == "multi"
 DECISION_DATE = "2024-01-10"  # used when RUN_MODE == "single"
-LOOKBACK_DAYS = 2 # number of trading days of news history to include before T
-PREDICTION_HORIZON_DAYS = 4  # number of trading sessions ahead to compare
+LOOKBACK_DAYS = 5  # number of calendar days of news history to include before T
+PREDICTION_HORIZON_DAYS = 6  # number of trading sessions ahead to compare
 PRICE_CACHE_START_BUFFER_DAYS = 7
 PRICE_CACHE_END_BUFFER_DAYS = 7
 SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing
+RUN_BASELINES = True  # when True, run random/always-up/momentum baseline evaluations
 # --------------------------------------------------------------------------
 
 
@@ -94,6 +96,18 @@ def compare_prediction_to_actual(prediction, actual_label):
     }
 
 
+def summarize_outcomes(outcomes):
+    """Return aggregate success metrics for a list of comparison outcomes."""
+    successes = sum(1 for outcome in outcomes if outcome.get("matched"))
+    total = len(outcomes)
+    success_rate = successes / total if total else 0.0
+    return {
+        "successes": successes,
+        "total": total,
+        "success_rate": success_rate,
+    }
+
+
 def resolve_decision_dates(run_mode="multi", decision_date=None, validation_dates=None):
     """Return the decision dates to evaluate for a single-T or multi-T run."""
     if run_mode == "single":
@@ -126,12 +140,7 @@ def resolve_news_window(start_date, lookback_days=LOOKBACK_DAYS):
     else:
         raise TypeError(f"Unsupported date type: {type(start_date)}")
 
-    current_date = base_date
-    remaining_days = max(0, lookback_days)
-    while remaining_days > 0:
-        current_date -= timedelta(days=1)
-        if current_date.weekday() < 5:
-            remaining_days -= 1
+    current_date = base_date - timedelta(days=max(0, lookback_days))
 
     return datetime.combine(current_date, time(0, 0), tzinfo=MARKET_TZ).astimezone(timezone.utc)
 
@@ -429,14 +438,54 @@ def evaluate_random_baseline(ticker, decision_dates, horizon_days=PREDICTION_HOR
     if rng is None:
         rng = random.choice
 
+    return evaluate_directional_baseline(
+        ticker,
+        decision_dates,
+        prediction_resolver=lambda *_: rng(["up", "down"]),
+        horizon_days=horizon_days,
+    )
+
+
+def evaluate_price_momentum_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run a momentum baseline across multiple decision dates and report aggregate success rate."""
+    return evaluate_directional_baseline(
+        ticker,
+        decision_dates,
+        prediction_resolver=lambda current_ticker, current_date: _resolve_momentum_prediction(current_ticker, current_date),
+        horizon_days=horizon_days,
+    )
+
+
+def evaluate_always_up_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run a deterministic always-up baseline across multiple decision dates and report aggregate success rate."""
+    return evaluate_directional_baseline(
+        ticker,
+        decision_dates,
+        prediction_resolver=lambda *_: "up",
+        horizon_days=horizon_days,
+    )
+
+
+def _resolve_momentum_prediction(ticker, decision_date):
+    signal = get_price_momentum_signal(ticker, decision_date, lookback_days=LOOKBACK_DAYS)
+    if signal is None:
+        return None
+    return signal["label"]
+
+
+def evaluate_directional_baseline(ticker, decision_dates, prediction_resolver, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run a directional baseline where prediction_resolver returns up/down or None."""
     success_count = 0
     sample_count = 0
     for decision_date in decision_dates:
+        prediction = prediction_resolver(ticker, decision_date)
+        if prediction is None:
+            continue
+
         price_info = get_price_label(ticker, decision_date, horizon_days=horizon_days)
         if price_info is None:
             continue
 
-        prediction = rng(["up", "down"])
         comparison = compare_prediction_to_actual(prediction, price_info["label"])
         sample_count += 1
         if comparison.get("matched"):
@@ -450,52 +499,53 @@ def evaluate_random_baseline(ticker, decision_dates, horizon_days=PREDICTION_HOR
     }
 
 
-def evaluate_price_momentum_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
-    """Run a 3-day momentum baseline across multiple decision dates and report aggregate success rate."""
-    success_count = 0
-    sample_count = 0
-    for decision_date in decision_dates:
-        signal = get_price_momentum_signal(ticker, decision_date, lookback_days=3)
-        if signal is None:
-            continue
+def run_baseline_evaluations(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run and print all baseline evaluations for the current decision-date set."""
+    if not decision_dates:
+        print("\nSkipping baselines: no decision dates were resolved.")
+        return
 
-        target_price_info = get_price_label(ticker, decision_date, horizon_days=horizon_days)
-        if target_price_info is None:
-            continue
+    random_summary = evaluate_random_baseline(
+        ticker,
+        decision_dates,
+        horizon_days=horizon_days,
+    )
+    always_up_summary = evaluate_always_up_baseline(
+        ticker,
+        decision_dates,
+        horizon_days=horizon_days,
+    )
+    momentum_summary = evaluate_price_momentum_baseline(
+        ticker,
+        decision_dates,
+        horizon_days=horizon_days,
+    )
 
-        comparison = compare_prediction_to_actual(signal["label"], target_price_info["label"])
-        sample_count += 1
-        if comparison.get("matched"):
-            success_count += 1
+    print("\nBaseline evaluation summary:")
+    print(
+        f"  Random (50/50)      : {random_summary['success_rate']:.2%} "
+        f"({random_summary['success_count']}/{random_summary['sample_count']})"
+    )
+    print(
+        f"  Always up           : {always_up_summary['success_rate']:.2%} "
+        f"({always_up_summary['success_count']}/{always_up_summary['sample_count']})"
+    )
+    print(
+        f"  Momentum            : {momentum_summary['success_rate']:.2%} "
+        f"({momentum_summary['success_count']}/{momentum_summary['sample_count']})"
+    )
 
-    success_rate = (success_count / sample_count) if sample_count else 0.0
-    return {
-        "sample_count": sample_count,
-        "success_count": success_count,
-        "success_rate": success_rate,
-    }
 
-
-def evaluate_always_up_baseline(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
-    """Run a deterministic always-up baseline across multiple decision dates and report aggregate success rate."""
-    success_count = 0
-    sample_count = 0
-    for decision_date in decision_dates:
-        price_info = get_price_label(ticker, decision_date, horizon_days=horizon_days)
-        if price_info is None:
-            continue
-
-        comparison = compare_prediction_to_actual("up", price_info["label"])
-        sample_count += 1
-        if comparison.get("matched"):
-            success_count += 1
-
-    success_rate = (success_count / sample_count) if sample_count else 0.0
-    return {
-        "sample_count": sample_count,
-        "success_count": success_count,
-        "success_rate": success_rate,
-    }
+def maybe_run_baselines(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Run configured baseline suite if enabled."""
+    if RUN_BASELINES:
+        run_baseline_evaluations(
+            ticker,
+            decision_dates,
+            horizon_days=horizon_days,
+        )
+    else:
+        print("\nBaseline evaluations are disabled (RUN_BASELINES=False).")
 
 
 def run_single_window(ticker, window_end, scorer, horizon_days=PREDICTION_HORIZON_DAYS):
@@ -558,6 +608,16 @@ def run_single_window(ticker, window_end, scorer, horizon_days=PREDICTION_HORIZO
     return comparison
 
 
+def run_window_evaluations(ticker, decision_dates, scorer, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Evaluate a list of decision dates with a shared scorer instance."""
+    outcomes = []
+    for decision_date in decision_dates:
+        outcome = run_single_window(ticker, decision_date, scorer, horizon_days=horizon_days)
+        if outcome is not None:
+            outcomes.append(outcome)
+    return outcomes
+
+
 def run_grid_search_evaluation(ticker, decision_dates, lookback_values=None, horizon_values=None, output_path="grid_search_results.json", run_mode="multi"):
     """Run a grid search across lookback and horizon values and save a readable JSON report."""
     if lookback_values is None:
@@ -574,27 +634,50 @@ def run_grid_search_evaluation(ticker, decision_dates, lookback_values=None, hor
             LOOKBACK_DAYS = lookback_days
             PREDICTION_HORIZON_DAYS = prediction_horizon_days
 
-            outcomes = []
-            for decision_date in decision_dates:
-                outcome = run_single_window(ticker, decision_date, scorer, horizon_days=prediction_horizon_days)
-                if outcome is not None:
-                    outcomes.append(outcome)
+            outcomes = run_window_evaluations(
+                ticker,
+                decision_dates,
+                scorer,
+                horizon_days=prediction_horizon_days,
+            )
+            summary = summarize_outcomes(outcomes)
 
-            successes = sum(1 for outcome in outcomes if outcome.get("matched"))
-            total = len(outcomes)
-            success_rate = successes / total if total else 0.0
+            momentum_summary = None
+            if run_mode == "multi":
+                momentum_summary = evaluate_price_momentum_baseline(
+                    ticker,
+                    decision_dates,
+                    horizon_days=prediction_horizon_days,
+                )
+
             results.append({
                 "lookback_days": lookback_days,
                 "prediction_horizon_days": prediction_horizon_days,
-                "successes": successes,
-                "total": total,
-                "success_rate": success_rate,
+                "successes": summary["successes"],
+                "total": summary["total"],
+                "success_rate": summary["success_rate"],
+                "momentum_baseline_successes": momentum_summary["success_count"] if momentum_summary is not None else None,
+                "momentum_baseline_total": momentum_summary["sample_count"] if momentum_summary is not None else None,
+                "momentum_baseline_success_rate": momentum_summary["success_rate"] if momentum_summary is not None else None,
             })
 
     with open(output_path, "w") as handle:
         json.dump(results, handle, indent=2)
 
     return results
+
+
+def run_multi_window_evaluation(ticker, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS):
+    """Evaluate all decision dates using the configured lookback/horizon (no grid search)."""
+    scorer = FinBertScorer()
+    outcomes = run_window_evaluations(ticker, decision_dates, scorer, horizon_days=horizon_days)
+    summary = summarize_outcomes(outcomes)
+    print(
+        f"\nCompleted multi-window evaluation with LOOKBACK_DAYS={LOOKBACK_DAYS}, "
+        f"PREDICTION_HORIZON_DAYS={horizon_days}."
+    )
+    print(f"Win rate: {summary['success_rate']:.2%} ({summary['successes']}/{summary['total']})")
+    return outcomes
 
 
 def main(run_mode=RUN_MODE, decision_date=DECISION_DATE, validation_dates=None):
@@ -614,32 +697,58 @@ def main(run_mode=RUN_MODE, decision_date=DECISION_DATE, validation_dates=None):
 
     if run_mode == "single":
         scorer = FinBertScorer()
-        results = []
-        for current_date in decision_dates:
-            outcome = run_single_window(STOCK, current_date, scorer, horizon_days=PREDICTION_HORIZON_DAYS)
-            if outcome is not None:
-                results.append(outcome)
+        results = run_window_evaluations(
+            STOCK,
+            decision_dates,
+            scorer,
+            horizon_days=PREDICTION_HORIZON_DAYS,
+        )
 
         if results:
-            matched = sum(1 for r in results if r.get("matched"))
-            win_rate = matched / len(results)
+            summary = summarize_outcomes(results)
             print(f"\nCompleted single-T evaluation for {decision_dates[0]}.")
-            print(f"Single-run win rate: {win_rate:.2%} ({matched}/{len(results)})")
+            print(
+                f"Single-run win rate: {summary['success_rate']:.2%} "
+                f"({summary['successes']}/{summary['total']})"
+            )
         else:
             print("\nNo validation samples were evaluated.")
+
+        maybe_run_baselines(
+            STOCK,
+            decision_dates,
+            horizon_days=PREDICTION_HORIZON_DAYS,
+        )
         return
 
-    output_path = "grid_search_results.json"
-    print(f"Running grid search over lookback and horizon values -> {output_path}")
-    run_grid_search_evaluation(
+    if RUN_GRID_SEARCH:
+        output_path = "grid_search_results.json"
+        print(f"Running grid search over lookback and horizon values -> {output_path}")
+        run_grid_search_evaluation(
+            STOCK,
+            decision_dates=decision_dates,
+            lookback_values=list(range(1, 8)),
+            horizon_values=list(range(1, 8)),
+            output_path=output_path,
+            run_mode=run_mode,
+        )
+        print(f"Grid search results written to {output_path}")
+    else:
+        print(
+            f"Running multi-window evaluation without grid search "
+            f"(LOOKBACK_DAYS={LOOKBACK_DAYS}, PREDICTION_HORIZON_DAYS={PREDICTION_HORIZON_DAYS})"
+        )
+        run_multi_window_evaluation(
+            STOCK,
+            decision_dates=decision_dates,
+            horizon_days=PREDICTION_HORIZON_DAYS,
+        )
+
+    maybe_run_baselines(
         STOCK,
-        decision_dates=decision_dates,
-        lookback_values=list(range(1, 8)),
-        horizon_values=list(range(1, 8)),
-        output_path=output_path,
-        run_mode=run_mode,
+        decision_dates,
+        horizon_days=PREDICTION_HORIZON_DAYS,
     )
-    print(f"Grid search results written to {output_path}")
 
 
 if __name__ == "__main__":
