@@ -1,0 +1,345 @@
+[
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 1,
+    "successes": 76,
+    "total": 124,
+    "success_rate": 0.6129032258064516
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 2,
+    "successes": 71,
+    "total": 124,
+    "success_rate": 0.5725806451612904
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 3,
+    "successes": 78,
+    "total": 124,
+    "success_rate": 0.6290322580645161
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 4,
+    "successes": 79,
+    "total": 124,
+    "success_rate": 0.6370967741935484
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 5,
+    "successes": 86,
+    "total": 124,
+    "success_rate": 0.6935483870967742
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 6,
+    "successes": 85,
+    "total": 124,
+    "success_rate": 0.6854838709677419
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 7,
+    "successes": 82,
+    "total": 124,
+    "success_rate": 0.6612903225806451
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 1,
+    "successes": 78,
+    "total": 124,
+    "success_rate": 0.6290322580645161
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 2,
+    "successes": 69,
+    "total": 124,
+    "success_rate": 0.5564516129032258
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 3,
+    "successes": 76,
+    "total": 124,
+    "success_rate": 0.6129032258064516
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 4,
+    "successes": 77,
+    "total": 124,
+    "success_rate": 0.6209677419354839
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 5,
+    "successes": 86,
+    "total": 124,
+    "success_rate": 0.6935483870967742
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 6,
+    "successes": 85,
+    "total": 124,
+    "success_rate": 0.6854838709677419
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 7,
+    "successes": 82,
+    "total": 124,
+    "success_rate": 0.6612903225806451
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 1,
+    "successes": 77,
+    "total": 124,
+    "success_rate": 0.6209677419354839
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 2,
+    "successes": 70,
+    "total": 124,
+    "success_rate": 0.5645161290322581
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 3,
+    "successes": 77,
+    "total": 124,
+    "success_rate": 0.6209677419354839
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 4,
+    "successes": 76,
+    "total": 124,
+    "success_rate": 0.6129032258064516
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 5,
+    "successes": 87,
+    "total": 124,
+    "success_rate": 0.7016129032258065
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 6,
+    "successes": 86,
+    "total": 124,
+    "success_rate": 0.6935483870967742
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 7,
+    "successes": 87,
+    "total": 124,
+    "success_rate": 0.7016129032258065
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 1,
+    "successes": 72,
+    "total": 124,
+    "success_rate": 0.5806451612903226
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 2,
+    "successes": 71,
+    "total": 124,
+    "success_rate": 0.5725806451612904
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 3,
+    "successes": 80,
+    "total": 124,
+    "success_rate": 0.6451612903225806
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 4,
+    "successes": 79,
+    "total": 124,
+    "success_rate": 0.6370967741935484
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 5,
+    "successes": 90,
+    "total": 124,
+    "success_rate": 0.7258064516129032
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 6,
+    "successes": 89,
+    "total": 124,
+    "success_rate": 0.717741935483871
+  },
+  {
+    "lookback_days": 4,
+    "prediction_horizon_days": 7,
+    "successes": 88,
+    "total": 124,
+    "success_rate": 0.7096774193548387
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 1,
+    "successes": 75,
+    "total": 124,
+    "success_rate": 0.6048387096774194
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 2,
+    "successes": 74,
+    "total": 124,
+    "success_rate": 0.5967741935483871
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 3,
+    "successes": 85,
+    "total": 124,
+    "success_rate": 0.6854838709677419
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 4,
+    "successes": 84,
+    "total": 124,
+    "success_rate": 0.6774193548387096
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 5,
+    "successes": 93,
+    "total": 124,
+    "success_rate": 0.75
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 6,
+    "successes": 92,
+    "total": 124,
+    "success_rate": 0.7419354838709677
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 7,
+    "successes": 91,
+    "total": 124,
+    "success_rate": 0.7338709677419355
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 1,
+    "successes": 72,
+    "total": 124,
+    "success_rate": 0.5806451612903226
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 2,
+    "successes": 73,
+    "total": 124,
+    "success_rate": 0.5887096774193549
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 3,
+    "successes": 84,
+    "total": 124,
+    "success_rate": 0.6774193548387096
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 4,
+    "successes": 83,
+    "total": 124,
+    "success_rate": 0.6693548387096774
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 5,
+    "successes": 94,
+    "total": 124,
+    "success_rate": 0.7580645161290323
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 6,
+    "successes": 93,
+    "total": 124,
+    "success_rate": 0.75
+  },
+  {
+    "lookback_days": 6,
+    "prediction_horizon_days": 7,
+    "successes": 92,
+    "total": 124,
+    "success_rate": 0.7419354838709677
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 1,
+    "successes": 71,
+    "total": 124,
+    "success_rate": 0.5725806451612904
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 2,
+    "successes": 74,
+    "total": 124,
+    "success_rate": 0.5967741935483871
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 3,
+    "successes": 85,
+    "total": 124,
+    "success_rate": 0.6854838709677419
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 4,
+    "successes": 84,
+    "total": 124,
+    "success_rate": 0.6774193548387096
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 5,
+    "successes": 95,
+    "total": 124,
+    "success_rate": 0.7661290322580645
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 6,
+    "successes": 94,
+    "total": 124,
+    "success_rate": 0.7580645161290323
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 7,
+    "successes": 91,
+    "total": 124,
+    "success_rate": 0.7338709677419355
+  }
+]

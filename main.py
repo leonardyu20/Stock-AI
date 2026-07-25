@@ -19,22 +19,33 @@ from datetime import datetime, time, timedelta, timezone
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
 
-from prices import MARKET_CLOSE, MARKET_TZ, get_price_label, get_price_momentum_signal
+from prices import MARKET_CLOSE, MARKET_TZ, PRICE_CACHE_PATH, get_price_label, get_price_momentum_signal, warm_price_cache
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"
-WINDOW_START = "2023-01-01"
-WINDOW_END = "2023-04-29"
+WINDOW_START = "2023-4-30"
+WINDOW_END = "2023-8-31"
 POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
 CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
 ARTICLE_CACHE_PATH = "article_cache.json"
-RUN_MODE = "single"  # "single" or "multi"
-DECISION_DATE = "2023-05-10"  # used when RUN_MODE == "single"
-LOOKBACK_DAYS = 14  # number of trading days of news history to include before T
-PREDICTION_HORIZON_DAYS = 1  # number of trading sessions ahead to compare
+RUN_MODE = "multi"  # "single" or "multi"
+DECISION_DATE = "2024-01-10"  # used when RUN_MODE == "single"
+LOOKBACK_DAYS = 2 # number of trading days of news history to include before T
+PREDICTION_HORIZON_DAYS = 4  # number of trading sessions ahead to compare
+PRICE_CACHE_START_BUFFER_DAYS = 7
+PRICE_CACHE_END_BUFFER_DAYS = 7
 SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing
 # --------------------------------------------------------------------------
+
+
+def resolve_price_cache_window(window_start, window_end, lookback_days=PRICE_CACHE_START_BUFFER_DAYS, horizon_days=PRICE_CACHE_END_BUFFER_DAYS):
+    """Return a broad price window that covers the configured evaluation range."""
+    start_date = datetime.strptime(window_start, "%Y-%m-%d").date()
+    end_date = datetime.strptime(window_end, "%Y-%m-%d").date()
+    cache_start = (start_date - timedelta(days=15 + lookback_days * 3)).isoformat()
+    cache_end = (end_date + timedelta(days=horizon_days * 3 + 15)).isoformat()
+    return cache_start, cache_end
 
 
 def build_polygon_window_bounds(start, end):
@@ -547,47 +558,88 @@ def run_single_window(ticker, window_end, scorer, horizon_days=PREDICTION_HORIZO
     return comparison
 
 
+def run_grid_search_evaluation(ticker, decision_dates, lookback_values=None, horizon_values=None, output_path="grid_search_results.json", run_mode="multi"):
+    """Run a grid search across lookback and horizon values and save a readable JSON report."""
+    if lookback_values is None:
+        lookback_values = list(range(1, 8))
+    if horizon_values is None:
+        horizon_values = list(range(1, 8))
+
+    results = []
+    scorer = FinBertScorer()
+
+    for lookback_days in lookback_values:
+        for prediction_horizon_days in horizon_values:
+            global LOOKBACK_DAYS, PREDICTION_HORIZON_DAYS
+            LOOKBACK_DAYS = lookback_days
+            PREDICTION_HORIZON_DAYS = prediction_horizon_days
+
+            outcomes = []
+            for decision_date in decision_dates:
+                outcome = run_single_window(ticker, decision_date, scorer, horizon_days=prediction_horizon_days)
+                if outcome is not None:
+                    outcomes.append(outcome)
+
+            successes = sum(1 for outcome in outcomes if outcome.get("matched"))
+            total = len(outcomes)
+            success_rate = successes / total if total else 0.0
+            results.append({
+                "lookback_days": lookback_days,
+                "prediction_horizon_days": prediction_horizon_days,
+                "successes": successes,
+                "total": total,
+                "success_rate": success_rate,
+            })
+
+    with open(output_path, "w") as handle:
+        json.dump(results, handle, indent=2)
+
+    return results
+
+
 def main(run_mode=RUN_MODE, decision_date=DECISION_DATE, validation_dates=None):
     start_dt, end_dt = build_polygon_window_bounds(WINDOW_START, WINDOW_END)
     print(f"Fetching Polygon articles for {STOCK}, {WINDOW_START}..{WINDOW_END}")
     print(f"  Window bounds: {start_dt.isoformat()} -> {end_dt.isoformat()}")
 
-    scorer = FinBertScorer()
+    price_cache_start, price_cache_end = resolve_price_cache_window(WINDOW_START, WINDOW_END)
+    print(f"Priming yfinance price cache for {STOCK}, {price_cache_start}..{price_cache_end} -> {PRICE_CACHE_PATH}")
+    warm_price_cache(STOCK, price_cache_start, price_cache_end, cache_path=PRICE_CACHE_PATH)
+
     decision_dates = resolve_decision_dates(
         run_mode=run_mode,
         decision_date=decision_date,
         validation_dates=validation_dates,
     )
 
-    results = []
-    for decision_date in decision_dates:
-        outcome = run_single_window(STOCK, decision_date, scorer, horizon_days=PREDICTION_HORIZON_DAYS)
-        if outcome is not None:
-            results.append(outcome)
+    if run_mode == "single":
+        scorer = FinBertScorer()
+        results = []
+        for current_date in decision_dates:
+            outcome = run_single_window(STOCK, current_date, scorer, horizon_days=PREDICTION_HORIZON_DAYS)
+            if outcome is not None:
+                results.append(outcome)
 
-    if results:
-        matched = sum(1 for r in results if r.get("matched"))
-        win_rate = matched / len(results)
-        if run_mode == "single":
+        if results:
+            matched = sum(1 for r in results if r.get("matched"))
+            win_rate = matched / len(results)
             print(f"\nCompleted single-T evaluation for {decision_dates[0]}.")
+            print(f"Single-run win rate: {win_rate:.2%} ({matched}/{len(results)})")
         else:
-            print(f"\nAverage win rate across {len(results)} validation samples: {win_rate:.2%}")
-    else:
-        print("\nNo validation samples were evaluated.")
+            print("\nNo validation samples were evaluated.")
+        return
 
-    if run_mode != "single":
-        random_baseline_summary = evaluate_random_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
-        print(
-            f"Random baseline success rate across {random_baseline_summary['sample_count']} samples: {random_baseline_summary['success_rate']:.2%}"
-        )
-        always_up_baseline_summary = evaluate_always_up_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
-        print(
-            f"Always-up baseline success rate across {always_up_baseline_summary['sample_count']} samples: {always_up_baseline_summary['success_rate']:.2%}"
-        )
-        price_momentum_summary = evaluate_price_momentum_baseline(STOCK, decision_dates, horizon_days=PREDICTION_HORIZON_DAYS)
-        print(
-            f"3-day momentum baseline success rate across {price_momentum_summary['sample_count']} samples: {price_momentum_summary['success_rate']:.2%}"
-        )
+    output_path = "grid_search_results.json"
+    print(f"Running grid search over lookback and horizon values -> {output_path}")
+    run_grid_search_evaluation(
+        STOCK,
+        decision_dates=decision_dates,
+        lookback_values=list(range(1, 8)),
+        horizon_values=list(range(1, 8)),
+        output_path=output_path,
+        run_mode=run_mode,
+    )
+    print(f"Grid search results written to {output_path}")
 
 
 if __name__ == "__main__":

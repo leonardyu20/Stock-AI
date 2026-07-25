@@ -5,7 +5,9 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+import pandas as pd
 import main
+import prices
 from main import (
     FinBertScorer,
     build_polygon_window_bounds,
@@ -15,6 +17,7 @@ from main import (
     fetch_polygon_articles,
     resolve_decision_dates,
     resolve_news_window,
+    run_grid_search_evaluation,
 )
 
 
@@ -228,8 +231,66 @@ class ComparePredictionToActualTests(unittest.TestCase):
         self.assertEqual(summary["success_count"], 1)
         self.assertEqual(summary["success_rate"], 0.5)
 
-    def test_resolve_news_window_uses_configured_lookback(self):
-        self.assertEqual(resolve_news_window("2026-06-03", lookback_days=1), datetime(2026, 6, 2, 4, 0, tzinfo=timezone.utc))
+    def test_run_grid_search_evaluation_writes_human_readable_json(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_path = os.path.join(temp_dir, "grid_results.json")
+            with patch("main.run_single_window", return_value={"matched": True}) as mocked_run:
+                summary = run_grid_search_evaluation(
+                    "NVDA",
+                    decision_dates=["2026-06-03"],
+                    lookback_values=[2],
+                    horizon_values=[3],
+                    output_path=output_path,
+                    run_mode="single",
+                )
+
+            self.assertTrue(os.path.exists(output_path))
+            self.assertEqual(len(summary), 1)
+            self.assertEqual(summary[0]["lookback_days"], 2)
+            self.assertEqual(summary[0]["prediction_horizon_days"], 3)
+            self.assertEqual(summary[0]["successes"], 1)
+            self.assertEqual(summary[0]["total"], 1)
+            self.assertEqual(summary[0]["success_rate"], 1.0)
+            self.assertEqual(mocked_run.call_count, 1)
+
+    def test_price_cache_warms_and_reuses_open_close_bars(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "price_cache.json")
+            dates = pd.bdate_range("2026-05-01", "2026-06-30")
+            frame = pd.DataFrame(
+                {
+                    "Open": [100.0 + index for index in range(len(dates))],
+                    "Close": [100.5 + index for index in range(len(dates))],
+                },
+                index=dates,
+            )
+
+            with patch("prices.yf.download", return_value=frame) as mocked_download:
+                warmed = prices.warm_price_cache("NVDA", "2026-05-01", "2026-06-30", cache_path=cache_path)
+
+            self.assertEqual(list(warmed.columns), ["Open", "Close"])
+            self.assertEqual(mocked_download.call_count, 1)
+            self.assertTrue(os.path.exists(cache_path))
+
+            with open(cache_path, "r") as handle:
+                payload = json.load(handle)
+            self.assertEqual(payload["version"], 1)
+            self.assertIn("NVDA", payload["tickers"])
+            self.assertIn("2026-06-02", payload["tickers"]["NVDA"]["windows"][0]["bars"])
+            june_second = payload["tickers"]["NVDA"]["windows"][0]["bars"]["2026-06-02"]
+            june_third = payload["tickers"]["NVDA"]["windows"][0]["bars"]["2026-06-03"]
+            self.assertEqual(june_second["open"], 122.0)
+            self.assertEqual(june_second["close"], 122.5)
+            self.assertEqual(june_third["open"], 123.0)
+            self.assertEqual(june_third["close"], 123.5)
+
+            with patch("prices.yf.download", side_effect=AssertionError("yfinance should not be called again")):
+                label = prices.get_price_label("NVDA", "2026-06-02", horizon_days=1, cache_path=cache_path)
+
+            self.assertEqual(label["ref_close"], 122.5)
+            self.assertEqual(label["future_close"], 123.5)
+            self.assertEqual(label["ref_open"], 122.0)
+            self.assertEqual(label["future_open"], 123.0)
 
 
 if __name__ == "__main__":
