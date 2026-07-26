@@ -19,12 +19,12 @@ from datetime import datetime, time, timedelta, timezone
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
 
-from prices import MARKET_CLOSE, MARKET_TZ, PRICE_CACHE_PATH, get_price_label, get_price_momentum_signal, warm_price_cache
+from prices import MARKET_CLOSE, MARKET_TZ, PRICE_CACHE_PATH, get_price_label, get_price_momentum_signal, get_trading_days, warm_price_cache
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"
-WINDOW_START = "2023-01-01"
-WINDOW_END = "2023-4-30"
+WINDOW_START = "2023-05-01"
+WINDOW_END = "2023-08-30"
 POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
 CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
@@ -119,14 +119,7 @@ def resolve_decision_dates(run_mode="multi", decision_date=None, validation_date
         return list(validation_dates)
 
     if WINDOW_START and WINDOW_END:
-        start_date = datetime.strptime(WINDOW_START, "%Y-%m-%d").date()
-        end_date = datetime.strptime(WINDOW_END, "%Y-%m-%d").date()
-        current_date = start_date
-        dates = []
-        while current_date <= end_date:
-            dates.append(current_date.strftime("%Y-%m-%d"))
-            current_date += timedelta(days=1)
-        return dates
+        return get_trading_days(STOCK, WINDOW_START, WINDOW_END, cache_path=PRICE_CACHE_PATH)
 
     return []
 

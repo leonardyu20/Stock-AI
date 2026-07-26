@@ -198,6 +198,12 @@ class ComparePredictionToActualTests(unittest.TestCase):
             ["2026-06-03", "2026-06-04"],
         )
 
+    def test_resolve_decision_dates_for_multi_mode_uses_trading_days(self):
+        with patch("main.get_trading_days", return_value=["2026-06-03", "2026-06-05"]):
+            resolved = resolve_decision_dates("multi")
+
+        self.assertEqual(resolved, ["2026-06-03", "2026-06-05"])
+
     def test_validation_dates_config_is_removed(self):
         self.assertFalse(hasattr(main, "VALIDATION_DATES"))
 

@@ -284,6 +284,18 @@ def _download_daily(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
     return frame
 
 
+def get_trading_days(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
+    """Return the trading-session dates available for a ticker in a date range."""
+    start_date = _coerce_date(start_date)
+    end_date = _coerce_date(end_date)
+
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return []
+
+    return [session_date.isoformat() for session_date in frame.index if start_date <= session_date <= end_date]
+
+
 def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=0.0, cache_path=PRICE_CACHE_PATH):
     """Compute a simple momentum signal from the prior N trading sessions.
 
