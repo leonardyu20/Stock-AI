@@ -5,13 +5,13 @@ Stage C: wires the pipeline stages together and runs them across dates.
 import json
 
 import config
-from baselines import BaselineEvaluator, MomentumBaseline
-from evaluation import PredictionEvaluator
-from news_client import PolygonNewsClient
-from pipeline_stages import DirectionClassifier, SentimentAggregator
-from price_service import PriceLabelService
-from sentiment_scorer import FinBertScorer
-from time_windows import resolve_news_window
+from .baselines import BaselineEvaluator, MomentumBaseline
+from .evaluation import PredictionEvaluator
+from .news_client import PolygonNewsClient
+from .pipeline_stages import DirectionClassifier, SentimentAggregator
+from .price_service import PriceLabelService
+from .sentiment_scorer import FinBertScorer
+from .time_windows import resolve_news_window
 
 
 class SentimentPipeline:
@@ -42,7 +42,7 @@ class SentimentPipeline:
         if latest_article_time is not None and config.RUN_MODE == "single":
             print(f"  Most recent article timestamp: {latest_article_time.isoformat()}")
 
-        scored = self.scorer.score_all(articles, ticker=ticker)
+        scored = self.scorer.score_all(articles)
 
         if config.RUN_MODE == "single":
             print("\nScored articles (sentiment: -1 = very negative, +1 = very positive):")

@@ -17,8 +17,9 @@ WINDOW_START = "2024-01-01"
 WINDOW_END = "2024-04-30"
 POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
-CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
-ARTICLE_CACHE_PATH = "article_cache.json"
+DATABASE_PATH = "pipeline.db"  # shared SQLite file: articles, sentiment_scores, price_bars
+CACHE_PATH = DATABASE_PATH   # FinBertScorer's default cache path (kept distinct in case it's ever split out)
+ARTICLE_CACHE_PATH = DATABASE_PATH  # PolygonNewsClient's default cache path
 RUN_MODE = "multi"  # "single" or "multi"
 RUN_GRID_SEARCH = False  # applies when RUN_MODE == "multi"
 DECISION_DATE = "2024-05-10"  # used when RUN_MODE == "single"

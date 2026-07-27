@@ -5,17 +5,19 @@ Pipeline:
   Polygon news API --> FinBERT sentiment --> cached scores keyed by article ID
 
 See project_summary.md for the full architecture. Each stage lives in its own
-module now:
-  config.py           run-level settings + RunConfig
-  time_windows.py      date/window utilities
-  caches.py             ArticleCache, SentimentCache
-  news_client.py        PolygonNewsClient (Stage A)
-  sentiment_scorer.py   FinBertScorer (Stage B)
-  pipeline_stages.py    SentimentAggregator, DirectionClassifier (Stage 2/3)
-  price_service.py      PriceLabelService
-  evaluation.py         PredictionEvaluator
-  baselines.py          RandomBaseline, AlwaysUpBaseline, MomentumBaseline, BaselineEvaluator
-  orchestration.py      SentimentPipeline, BacktestRunner, GridSearchRunner
+module now (config.py/database.py at the repo root, the rest under pipeline/):
+  config.py                     run-level settings + RunConfig
+  database.py                    shared SQLite connection + schema (articles,
+                                  sentiment_scores, price_bars)
+  pipeline/time_windows.py      date/window utilities
+  pipeline/caches.py             ArticleCache, SentimentCache
+  pipeline/news_client.py        PolygonNewsClient (Stage A)
+  pipeline/sentiment_scorer.py   FinBertScorer (Stage B)
+  pipeline/pipeline_stages.py    SentimentAggregator, DirectionClassifier (Stage 2/3)
+  pipeline/price_service.py      PriceLabelService
+  pipeline/evaluation.py         PredictionEvaluator
+  pipeline/baselines.py          RandomBaseline, AlwaysUpBaseline, MomentumBaseline, BaselineEvaluator
+  pipeline/orchestration.py      SentimentPipeline, BacktestRunner, GridSearchRunner
 This file just resolves decision dates and wires the above together.
 
 Install once:
@@ -28,13 +30,13 @@ Run:
 from datetime import datetime, timedelta
 
 import config
-from baselines import AlwaysUpBaseline, BaselineEvaluator, MomentumBaseline, RandomBaseline
-from evaluation import PredictionEvaluator
-from news_client import PolygonNewsClient
-from orchestration import BacktestRunner, GridSearchRunner, SentimentPipeline
+from pipeline.baselines import AlwaysUpBaseline, BaselineEvaluator, MomentumBaseline, RandomBaseline
+from pipeline.evaluation import PredictionEvaluator
+from pipeline.news_client import PolygonNewsClient
+from pipeline.orchestration import BacktestRunner, GridSearchRunner, SentimentPipeline
 from prices import PRICE_CACHE_PATH, get_trading_days, warm_price_cache
-from sentiment_scorer import FinBertScorer
-from time_windows import build_polygon_window_bounds
+from pipeline.sentiment_scorer import FinBertScorer
+from pipeline.time_windows import build_polygon_window_bounds
 
 
 def resolve_price_cache_window(window_start, window_end, lookback_days=config.PRICE_CACHE_START_BUFFER_DAYS, horizon_days=config.PRICE_CACHE_END_BUFFER_DAYS):

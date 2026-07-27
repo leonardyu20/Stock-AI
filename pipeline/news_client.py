@@ -7,8 +7,8 @@ from datetime import datetime
 import requests
 
 import config
-from caches import ArticleCache
-from time_windows import build_polygon_window_bounds
+from .caches import ArticleCache
+from .time_windows import build_polygon_window_bounds
 
 
 class PolygonNewsClient:

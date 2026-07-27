@@ -6,8 +6,8 @@ evaluates any of them over a set of decision dates.
 import random
 
 import config
-from evaluation import PredictionEvaluator
-from price_service import PriceLabelService
+from .evaluation import PredictionEvaluator
+from .price_service import PriceLabelService
 
 
 class RandomBaseline:

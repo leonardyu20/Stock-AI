@@ -36,13 +36,14 @@ Run the self-test:
     python prices.py
 """
 
-import json
-import os
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
+
+import config
+import database
 
 # ----------------------------- CONFIG -------------------------------------
 MARKET_TZ = ZoneInfo("America/New_York")
@@ -53,9 +54,7 @@ UTC_TZ = timezone.utc
 # reference session would then be picked as "previous day" too conservatively,
 # which is safe (never leaks), just slightly stale. Documented, not fixed.
 MARKET_CLOSE = time(16, 0)
-PRICE_CACHE_PATH = "price_cache.json"
-
-_PRICE_CACHE_STATE = {"path": None, "payload": None}
+PRICE_CACHE_PATH = config.DATABASE_PATH
 # --------------------------------------------------------------------------
 
 
@@ -131,98 +130,65 @@ def _resolve_reference_session_index(session_dates, T_mkt):
     return None
 
 
-def _normalize_price_cache_payload(payload):
-    if isinstance(payload, dict) and payload.get("version") == 1 and isinstance(payload.get("tickers"), dict):
-        return payload
-    return {"version": 1, "tickers": {}}
+def _get_cached_daily_frame(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
+    """Returns cached bars for [start_date, end_date], or None if the ticker's
+    accumulated cache doesn't span the full requested range.
+
+    Assumes bars are always fetched in ever-widening, contiguous windows (true
+    for how warm_price_cache/_download_daily are actually called in this
+    project -- one broad window warmed up front, narrower sub-windows queried
+    after). It does not detect gaps from two disjoint fetches for the same
+    ticker; if that usage pattern is ever introduced, this needs real
+    gap-detection instead of a MIN/MAX span check.
+    """
+    conn = database.connect(cache_path)
+    bounds = conn.execute(
+        "SELECT MIN(date) AS min_date, MAX(date) AS max_date FROM price_bars WHERE ticker = ?",
+        (ticker,),
+    ).fetchone()
+    if bounds["min_date"] is None:
+        return None
+
+    cached_start = datetime.strptime(bounds["min_date"], "%Y-%m-%d").date()
+    cached_end = datetime.strptime(bounds["max_date"], "%Y-%m-%d").date()
+    if not (cached_start <= start_date and cached_end >= end_date):
+        return None
+
+    rows = conn.execute(
+        "SELECT date, open, close FROM price_bars WHERE ticker = ? AND date >= ? AND date <= ? ORDER BY date",
+        (ticker, start_date.isoformat(), end_date.isoformat()),
+    ).fetchall()
+    if not rows:
+        return None
+
+    index = [datetime.strptime(row["date"], "%Y-%m-%d").date() for row in rows]
+    return pd.DataFrame(
+        {"Open": [row["open"] for row in rows], "Close": [row["close"] for row in rows]},
+        index=index,
+    )
 
 
-def _load_price_cache(cache_path=PRICE_CACHE_PATH):
-    state = _PRICE_CACHE_STATE
-    if state["path"] == cache_path and state["payload"] is not None:
-        return state["payload"]
-
-    if not os.path.exists(cache_path):
-        payload = {"version": 1, "tickers": {}}
-    else:
-        with open(cache_path, "r") as handle:
-            try:
-                payload = _normalize_price_cache_payload(json.load(handle))
-            except json.JSONDecodeError:
-                payload = {"version": 1, "tickers": {}}
-
-    state["path"] = cache_path
-    state["payload"] = payload
-    return payload
-
-
-def _save_price_cache(cache_path, payload):
-    normalized = _normalize_price_cache_payload(payload)
-    with open(cache_path, "w") as handle:
-        json.dump(normalized, handle)
-    _PRICE_CACHE_STATE["path"] = cache_path
-    _PRICE_CACHE_STATE["payload"] = normalized
-
-
-def _frame_to_price_window(frame, start_date, end_date):
-    bars = {}
+def _store_price_window(ticker, start_date, end_date, frame, cache_path=PRICE_CACHE_PATH):
+    conn = database.connect(cache_path)
+    rows = []
     for session_date, row in frame.iterrows():
         close_value = row.get("Close")
         if pd.isna(close_value):
             continue
 
         open_value = row.get("Open")
-        bars[session_date.isoformat()] = {
-            "open": None if pd.isna(open_value) else float(open_value),
-            "close": float(close_value),
-        }
+        rows.append((
+            ticker,
+            session_date.isoformat(),
+            None if pd.isna(open_value) else float(open_value),
+            float(close_value),
+        ))
 
-    return {
-        "start": start_date.isoformat(),
-        "end": end_date.isoformat(),
-        "bars": bars,
-    }
-
-
-def _window_covers_request(window, start_date, end_date):
-    try:
-        window_start = datetime.strptime(window["start"], "%Y-%m-%d").date()
-        window_end = datetime.strptime(window["end"], "%Y-%m-%d").date()
-    except (KeyError, TypeError, ValueError):
-        return False
-    return window_start <= start_date and window_end >= end_date
-
-
-def _get_cached_daily_frame(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
-    cache = _load_price_cache(cache_path)
-    ticker_cache = cache.get("tickers", {}).get(ticker, {})
-    windows = ticker_cache.get("windows", [])
-
-    for window in windows:
-        if not _window_covers_request(window, start_date, end_date):
-            continue
-
-        bars = window.get("bars", {})
-        rows = []
-        index = []
-        for session_date_str, bar in bars.items():
-            session_date = datetime.strptime(session_date_str, "%Y-%m-%d").date()
-            if start_date <= session_date <= end_date:
-                index.append(session_date)
-                rows.append({"Open": bar.get("open"), "Close": bar.get("close")})
-
-        if rows:
-            frame = pd.DataFrame(rows, index=index)
-            return frame.sort_index()
-
-    return None
-
-
-def _store_price_window(ticker, start_date, end_date, frame, cache_path=PRICE_CACHE_PATH):
-    cache = _load_price_cache(cache_path)
-    ticker_cache = cache.setdefault("tickers", {}).setdefault(ticker, {"windows": []})
-    ticker_cache.setdefault("windows", []).append(_frame_to_price_window(frame, start_date, end_date))
-    _save_price_cache(cache_path, cache)
+    conn.executemany(
+        "INSERT OR REPLACE INTO price_bars (ticker, date, open, close) VALUES (?, ?, ?, ?)",
+        rows,
+    )
+    conn.commit()
 
 
 def warm_price_cache(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
