@@ -23,16 +23,16 @@ from prices import MARKET_CLOSE, MARKET_TZ, PRICE_CACHE_PATH, get_price_label, g
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"
-WINDOW_START = "2023-05-01"
-WINDOW_END = "2023-08-30"
+WINDOW_START = "2024-01-01"
+WINDOW_END = "2024-04-30"
 POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
 
 CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
 ARTICLE_CACHE_PATH = "article_cache.json"
 RUN_MODE = "multi"  # "single" or "multi"
-RUN_GRID_SEARCH = True  # applies when RUN_MODE == "multi"
-DECISION_DATE = "2024-01-10"  # used when RUN_MODE == "single"
-LOOKBACK_DAYS = 5  # number of calendar days of news history to include before T
+RUN_GRID_SEARCH = False  # applies when RUN_MODE == "multi"
+DECISION_DATE = "2024-05-10"  # used when RUN_MODE == "single"
+LOOKBACK_DAYS = 15  # number of calendar days of news history to include before T
 PREDICTION_HORIZON_DAYS = 6  # number of trading sessions ahead to compare
 PRICE_CACHE_START_BUFFER_DAYS = 7
 PRICE_CACHE_END_BUFFER_DAYS = 7
