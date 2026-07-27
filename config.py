@@ -1,0 +1,56 @@
+"""
+Run-level settings for the sentiment pipeline.
+
+Other modules that need to read or mutate these values (LOOKBACK_DAYS and
+PREDICTION_HORIZON_DAYS especially, which GridSearchRunner sweeps mid-run)
+must `import config` and use `config.NAME`, never `from config import NAME`.
+The latter copies the value at import time, so later mutation elsewhere would
+go unnoticed -- e.g. GridSearchRunner setting `config.LOOKBACK_DAYS` needs
+every reader to look the attribute up live on the shared module object.
+"""
+
+from dataclasses import dataclass
+
+# ----------------------------- CONFIG -------------------------------------
+STOCK = "AAPL"
+WINDOW_START = "2024-01-01"
+WINDOW_END = "2024-04-30"
+POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
+
+CACHE_PATH = "finbert_score_cache.json"   # persists across reruns
+ARTICLE_CACHE_PATH = "article_cache.json"
+RUN_MODE = "multi"  # "single" or "multi"
+RUN_GRID_SEARCH = False  # applies when RUN_MODE == "multi"
+DECISION_DATE = "2024-05-10"  # used when RUN_MODE == "single"
+LOOKBACK_DAYS = 15  # number of calendar days of news history to include before T
+PREDICTION_HORIZON_DAYS = 6  # number of trading sessions ahead to compare
+PRICE_CACHE_START_BUFFER_DAYS = 7
+PRICE_CACHE_END_BUFFER_DAYS = 7
+SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing
+RUN_BASELINES = True  # when True, run random/always-up/momentum baseline evaluations
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class RunConfig:
+    """Bundles main()'s run-level settings so it builds one object and wires
+    collaborators explicitly, instead of each one reaching for module globals.
+
+    Deeper per-article settings (LOOKBACK_DAYS, RUN_MODE, SKIP_CACHING_FOR_TESTING)
+    stay as module globals for now -- GridSearchRunner sweeps them mid-run, and
+    tests poke SKIP_CACHING_FOR_TESTING directly; folding those into RunConfig
+    too would mean re-plumbing it through every collaborator and rewriting the
+    sweep mechanism, which is a bigger change than slimming main().
+    """
+
+    stock: str = STOCK
+    window_start: str = WINDOW_START
+    window_end: str = WINDOW_END
+    polygon_key: str = POLYGON_KEY
+    sentiment_cache_path: str = CACHE_PATH
+    article_cache_path: str = ARTICLE_CACHE_PATH
+    run_mode: str = RUN_MODE
+    run_grid_search: bool = RUN_GRID_SEARCH
+    decision_date: str = DECISION_DATE
+    prediction_horizon_days: int = PREDICTION_HORIZON_DAYS
+    run_baselines: bool = RUN_BASELINES

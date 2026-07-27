@@ -6,19 +6,16 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pandas as pd
+import config
 import main
 import prices
-from main import (
-    FinBertScorer,
-    build_polygon_window_bounds,
-    compare_prediction_to_actual,
-    evaluate_price_momentum_baseline,
-    evaluate_random_baseline,
-    fetch_polygon_articles,
-    resolve_decision_dates,
-    resolve_news_window,
-    run_grid_search_evaluation,
-)
+from baselines import BaselineEvaluator, MomentumBaseline, RandomBaseline
+from evaluation import PredictionEvaluator
+from main import resolve_decision_dates
+from news_client import PolygonNewsClient
+from orchestration import GridSearchRunner
+from sentiment_scorer import FinBertScorer
+from time_windows import build_polygon_window_bounds
 
 
 class ComparePredictionToActualTests(unittest.TestCase):
@@ -28,17 +25,17 @@ class ComparePredictionToActualTests(unittest.TestCase):
         self.assertEqual(end_dt, datetime(2026, 3, 9, 20, 0, tzinfo=timezone.utc))
 
     def test_match_when_labels_are_the_same(self):
-        result = compare_prediction_to_actual("up", "up")
+        result = PredictionEvaluator.compare("up", "up")
         self.assertTrue(result["matched"])
         self.assertEqual(result["status"], "matched")
 
     def test_miss_when_labels_differ(self):
-        result = compare_prediction_to_actual("up", "down")
+        result = PredictionEvaluator.compare("up", "down")
         self.assertFalse(result["matched"])
         self.assertEqual(result["status"], "miss")
 
     def test_no_price_label_when_actual_is_unknown(self):
-        result = compare_prediction_to_actual("up", None)
+        result = PredictionEvaluator.compare("up", None)
         self.assertIsNone(result["matched"])
         self.assertEqual(result["status"], "no_price_label")
 
@@ -51,8 +48,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
             with open(cache_path, "w") as handle:
                 json.dump({"NVDA:2026-06-03:2026-06-03": cached_articles}, handle)
 
-            with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
+            with patch("news_client.requests.get", side_effect=AssertionError("requests.get should not be called")):
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="multi")
 
             self.assertEqual(articles, cached_articles)
         finally:
@@ -73,8 +71,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
             with open(cache_path, "w") as handle:
                 json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached-2": cached_article}}}}, handle)
 
-            with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
+            with patch("news_client.requests.get", side_effect=AssertionError("requests.get should not be called")):
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="multi")
 
             self.assertEqual(articles[0]["id"], "cached-2")
             self.assertEqual(articles[0]["time"], datetime(2026, 6, 3, 4, 0, tzinfo=timezone.utc))
@@ -94,8 +93,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
             with open(cache_path, "w") as handle:
                 json.dump({"version": 2, "articles": {"NVDA": {"by_id": {article["id"]: article for article in cached_articles}}}}, handle)
 
-            with patch("main.requests.get", side_effect=AssertionError("requests.get should not be called")):
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
+            with patch("news_client.requests.get", side_effect=AssertionError("requests.get should not be called")):
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="multi")
 
             self.assertEqual([article["id"] for article in articles], ["in-range"])
         finally:
@@ -110,11 +110,12 @@ class ComparePredictionToActualTests(unittest.TestCase):
             with open(cache_path, "w") as handle:
                 json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached": {"id": "cached", "time": "2026-06-03T04:00:00+00:00", "title": "cached", "description": "body"}}}}}, handle)
 
-            with patch("main.requests.get") as requests_get:
+            with patch("news_client.requests.get") as requests_get:
                 requests_get.return_value.raise_for_status.return_value = None
                 requests_get.return_value.json.return_value = {"results": [{"id": "fresh", "published_utc": "2026-06-03T04:00:00Z", "title": "fresh", "description": "body"}]}
 
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="single")
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="single")
 
             self.assertEqual([article["id"] for article in articles], ["fresh"])
             self.assertEqual(requests_get.call_count, 1)
@@ -130,16 +131,17 @@ class ComparePredictionToActualTests(unittest.TestCase):
             with open(cache_path, "w") as handle:
                 json.dump({"version": 2, "articles": {"NVDA": {"by_id": {"cached": {"id": "cached", "time": "2026-06-03T04:00:00+00:00"}}}}}, handle)
 
-            with patch("main.requests.get") as requests_get:
+            with patch("news_client.requests.get") as requests_get:
                 requests_get.return_value.raise_for_status.return_value = None
                 requests_get.return_value.json.return_value = {"results": [{"id": "fresh", "published_utc": "2026-06-03T04:00:00Z", "title": "fresh", "description": "body"}]}
 
-                original_flag = main.SKIP_CACHING_FOR_TESTING
-                main.SKIP_CACHING_FOR_TESTING = True
+                original_flag = config.SKIP_CACHING_FOR_TESTING
+                config.SKIP_CACHING_FOR_TESTING = True
                 try:
-                    articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path)
+                    client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                    articles = client.fetch("NVDA", "2026-06-03", "2026-06-03")
                 finally:
-                    main.SKIP_CACHING_FOR_TESTING = original_flag
+                    config.SKIP_CACHING_FOR_TESTING = original_flag
 
             self.assertEqual([article["id"] for article in articles], ["fresh"])
             self.assertEqual(requests_get.call_count, 1)
@@ -155,8 +157,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
             with open(cache_path, "w") as handle:
                 json.dump({"version": 2, "articles": {}}, handle)
 
-            with patch("main.requests.get") as requests_get:
-                articles = fetch_polygon_articles("NVDA", "2026-06-03", "2026-06-03", "fake-key", cache_path=cache_path, run_mode="multi")
+            with patch("news_client.requests.get") as requests_get:
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="multi")
 
             self.assertEqual(articles, [])
             self.assertEqual(requests_get.call_count, 0)
@@ -169,7 +172,7 @@ class ComparePredictionToActualTests(unittest.TestCase):
             cache_path = handle.name
 
         try:
-            with patch("main.AutoTokenizer") as tokenizer_cls, patch("main.AutoModelForSequenceClassification") as model_cls:
+            with patch("sentiment_scorer.AutoTokenizer") as tokenizer_cls, patch("sentiment_scorer.AutoModelForSequenceClassification") as model_cls:
                 tokenizer_cls.from_pretrained.return_value = object()
                 model_cls.from_pretrained.return_value = type("Model", (), {"eval": lambda self: None})()
 
@@ -208,20 +211,21 @@ class ComparePredictionToActualTests(unittest.TestCase):
         self.assertFalse(hasattr(main, "VALIDATION_DATES"))
 
     def test_evaluate_random_baseline_reports_success_rate(self):
-        with patch("main.get_price_label") as price_label:
+        with patch("price_service.get_price_label") as price_label:
             price_label.side_effect = [
                 {"label": "up", "return": 0.1},
                 {"label": "down", "return": -0.1},
             ]
 
-            summary = evaluate_random_baseline("NVDA", ["2026-06-03", "2026-06-04"], rng=lambda choices: "up")
+            baseline = RandomBaseline(rng=lambda choices: "up")
+            summary = BaselineEvaluator().evaluate(baseline, "NVDA", ["2026-06-03", "2026-06-04"])
 
         self.assertEqual(summary["sample_count"], 2)
         self.assertEqual(summary["success_count"], 1)
         self.assertEqual(summary["success_rate"], 0.5)
 
     def test_evaluate_price_momentum_baseline_reports_success_rate(self):
-        with patch("main.get_price_momentum_signal") as momentum_signal, patch("main.get_price_label") as price_label:
+        with patch("price_service.get_price_momentum_signal") as momentum_signal, patch("price_service.get_price_label") as price_label:
             momentum_signal.side_effect = [
                 {"label": "up", "return": 0.02},
                 {"label": "down", "return": -0.01},
@@ -231,7 +235,7 @@ class ComparePredictionToActualTests(unittest.TestCase):
                 {"label": "down", "return": -0.01},
             ]
 
-            summary = evaluate_price_momentum_baseline("NVDA", ["2026-06-03", "2026-06-04"])
+            summary = BaselineEvaluator().evaluate(MomentumBaseline(), "NVDA", ["2026-06-03", "2026-06-04"])
 
         self.assertEqual(summary["sample_count"], 2)
         self.assertEqual(summary["success_count"], 1)
@@ -240,10 +244,8 @@ class ComparePredictionToActualTests(unittest.TestCase):
     def test_run_grid_search_evaluation_writes_human_readable_json(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             output_path = os.path.join(temp_dir, "grid_results.json")
-            with patch("main.run_single_window", return_value={"matched": True}) as mocked_run:
-                summary = run_grid_search_evaluation(
-                    "NVDA",
-                    decision_dates=["2026-06-03"],
+            with patch("orchestration.SentimentPipeline.run", return_value={"matched": True}) as mocked_run:
+                summary = GridSearchRunner("NVDA", decision_dates=["2026-06-03"]).run(
                     lookback_values=[2],
                     horizon_values=[3],
                     output_path=output_path,
