@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import config
@@ -11,6 +11,7 @@ import main
 import prices
 from pipeline.baselines import BaselineEvaluator, MomentumBaseline, RandomBaseline
 from pipeline.caches import ArticleCache
+from pipeline.dataset import DatasetBuilder, TrainingExampleStore, resolve_split
 from pipeline.evaluation import PredictionEvaluator
 from main import resolve_decision_dates
 from pipeline.news_client import PolygonNewsClient
@@ -44,7 +45,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             cache_path = os.path.join(temp_dir, "cache.db")
             cached_articles = [{"id": "cached-1", "time": None, "title": "cached", "description": "body"}]
-            ArticleCache(cache_path).store("NVDA", cached_articles)
+            article_cache = ArticleCache(cache_path)
+            article_cache.store("NVDA", cached_articles)
+            article_cache.record_fetch("NVDA", "2026-06-03", "2026-06-03")
 
             with patch("pipeline.news_client.requests.get", side_effect=AssertionError("requests.get should not be called")):
                 client = PolygonNewsClient("fake-key", cache_path=cache_path)
@@ -61,7 +64,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
                 "title": "cached",
                 "description": "body",
             }
-            ArticleCache(cache_path).store("NVDA", [cached_article])
+            article_cache = ArticleCache(cache_path)
+            article_cache.store("NVDA", [cached_article])
+            article_cache.record_fetch("NVDA", "2026-06-03", "2026-06-03")
 
             with patch("pipeline.news_client.requests.get", side_effect=AssertionError("requests.get should not be called")):
                 client = PolygonNewsClient("fake-key", cache_path=cache_path)
@@ -77,7 +82,9 @@ class ComparePredictionToActualTests(unittest.TestCase):
                 {"id": "in-range", "time": datetime(2026, 6, 3, 4, 0, tzinfo=timezone.utc), "title": "in", "description": "body"},
                 {"id": "out-of-range", "time": datetime(2026, 6, 4, 4, 0, tzinfo=timezone.utc), "title": "out", "description": "body"},
             ]
-            ArticleCache(cache_path).store("NVDA", cached_articles)
+            article_cache = ArticleCache(cache_path)
+            article_cache.store("NVDA", cached_articles)
+            article_cache.record_fetch("NVDA", "2026-06-03", "2026-06-03")
 
             with patch("pipeline.news_client.requests.get", side_effect=AssertionError("requests.get should not be called")):
                 client = PolygonNewsClient("fake-key", cache_path=cache_path)
@@ -285,6 +292,187 @@ class ComparePredictionToActualTests(unittest.TestCase):
         self.assertEqual(label["future_date"], "2026-06-09")
         self.assertEqual(momentum["reference_date"], "2026-06-08")
         self.assertEqual(momentum["prior_date"], "2026-06-05")
+
+    def test_resolve_split_matches_locked_date_blocks(self):
+        self.assertEqual(resolve_split("2023-05-01"), "train")
+        self.assertEqual(resolve_split("2024-01-01"), "validation")
+        self.assertEqual(resolve_split("2024-10-01"), "test")
+        self.assertIsNone(resolve_split("2022-01-01"))
+
+    def test_dataset_builder_builds_labeled_example(self):
+        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "t", "description": "d"}])
+        scorer = _FakeScorer({"a1": 0.5})
+
+        with patch("pipeline.price_service.get_price_label", return_value={"label": "up", "return": 0.01}):
+            builder = DatasetBuilder(scorer, news_client)
+            example = builder.build_example("NVDA", "2026-06-03", lookback_days=3, horizon_days=1)
+
+        self.assertEqual(example["ticker"], "NVDA")
+        self.assertEqual(example["decision_date"], "2026-06-03")
+        self.assertEqual(example["lookback_days"], 3)
+        self.assertEqual(example["horizon_days"], 1)
+        self.assertEqual(example["features"]["mean_sentiment"], 0.5)
+        self.assertEqual(example["label"], "up")
+        self.assertEqual(example["actual_return"], 0.01)
+
+    def test_dataset_builder_returns_none_without_scored_articles(self):
+        news_client = _FakeNewsClient([])
+        scorer = _FakeScorer({})
+        builder = DatasetBuilder(scorer, news_client)
+
+        self.assertIsNone(builder.build_example("NVDA", "2026-06-03", lookback_days=3, horizon_days=1))
+
+    def test_dataset_builder_returns_none_without_price_label(self):
+        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "t", "description": "d"}])
+        scorer = _FakeScorer({"a1": 0.5})
+
+        with patch("pipeline.price_service.get_price_label", return_value=None):
+            builder = DatasetBuilder(scorer, news_client)
+            example = builder.build_example("NVDA", "2026-06-03", lookback_days=3, horizon_days=1)
+
+        self.assertIsNone(example)
+
+    def test_dataset_builder_build_many_skips_missing_examples(self):
+        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "t", "description": "d"}])
+        scorer = _FakeScorer({"a1": 0.5})
+
+        with patch("pipeline.price_service.get_price_label", side_effect=[{"label": "up", "return": 0.01}, None]):
+            builder = DatasetBuilder(scorer, news_client)
+            examples = builder.build_many("NVDA", ["2026-06-03", "2026-06-04"], lookback_days=3, horizon_days=1)
+
+        self.assertEqual(len(examples), 1)
+        self.assertEqual(examples[0]["decision_date"], "2026-06-03")
+
+    def test_training_example_store_round_trips_and_computes_split(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "dataset.db")
+            store = TrainingExampleStore(db_path)
+            example = {
+                "ticker": "NVDA",
+                "decision_date": "2023-05-01",
+                "lookback_days": 3,
+                "horizon_days": 1,
+                "features": {"mean_sentiment": 0.2, "article_count": 4},
+                "label": "up",
+                "actual_return": 0.01,
+            }
+            store.save(example)
+
+            loaded = store.load(ticker="NVDA")
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0]["split"], "train")
+            self.assertEqual(loaded[0]["features"], {"mean_sentiment": 0.2, "article_count": 4})
+            self.assertEqual(loaded[0]["label"], "up")
+
+    def test_training_example_store_upserts_on_same_key(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "dataset.db")
+            store = TrainingExampleStore(db_path)
+            base_example = {
+                "ticker": "NVDA",
+                "decision_date": "2023-05-01",
+                "lookback_days": 3,
+                "horizon_days": 1,
+                "features": {"mean_sentiment": 0.2, "article_count": 4},
+                "label": "up",
+                "actual_return": 0.01,
+            }
+            store.save(base_example)
+            store.save({**base_example, "label": "down", "actual_return": -0.02})
+
+            loaded = store.load(ticker="NVDA")
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0]["label"], "down")
+            self.assertEqual(loaded[0]["actual_return"], -0.02)
+
+    def test_article_cache_treats_uncovered_window_as_unfetched_even_with_other_data_cached(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            article_cache.store("AAPL", [
+                {"id": "old", "time": datetime(2024, 4, 1, tzinfo=timezone.utc), "title": "t", "description": "d"},
+            ])
+            article_cache.record_fetch("AAPL", "2024-04-01", "2024-04-01")
+
+            # A completely different period was never fetched -- even though
+            # AAPL has *some* cached data, this window must be reported as
+            # unverified, not "verified empty" (the original bug: a coarse
+            # has_any(ticker) check would have returned [] here and silently
+            # never asked Polygon about it).
+            self.assertIsNone(article_cache.get_window("AAPL", "2023-01-15", "2023-01-15"))
+
+            with patch("pipeline.news_client.requests.get") as requests_get:
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("AAPL", "2023-01-15", "2023-01-15", run_mode="multi")
+
+            self.assertEqual(articles, [])
+            self.assertEqual(requests_get.call_count, 0)
+
+    def test_article_cache_merges_adjacent_fetch_windows(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            # Chunk boundaries must share a calendar date (month-start to
+            # next-month-start) to actually touch: build_polygon_window_bounds
+            # anchors a window's start at midnight and its end at market
+            # close, so "2023-01-01".."2023-01-31" ends 8 hours before
+            # "2023-02-01".."2023-02-28" begins -- a real gap, not adjacency.
+            article_cache.record_fetch("AAPL", "2023-01-01", "2023-02-01")
+            article_cache.record_fetch("AAPL", "2023-02-01", "2023-03-01")
+
+            # A window straddling the boundary between two separately fetched,
+            # adjacent months should be covered by their merged union -- this
+            # is exactly the case a per-decision-date lookback hits when
+            # articles were primed in monthly chunks.
+            self.assertIsNotNone(article_cache.get_window("AAPL", "2023-01-25", "2023-02-05"))
+
+    def test_fetch_live_follows_pagination_and_reattaches_api_key(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+
+            first_response = MagicMock()
+            first_response.raise_for_status.return_value = None
+            first_response.json.return_value = {
+                "results": [{"id": "page-1-article", "published_utc": "2026-06-03T04:00:00Z", "title": "a", "description": "b"}],
+                "next_url": "https://api.polygon.io/v2/reference/news?cursor=abc",
+            }
+            second_response = MagicMock()
+            second_response.raise_for_status.return_value = None
+            second_response.json.return_value = {
+                "results": [{"id": "page-2-article", "published_utc": "2026-06-04T04:00:00Z", "title": "c", "description": "d"}],
+            }
+
+            with patch("pipeline.news_client.requests.get", side_effect=[first_response, second_response]) as requests_get, \
+                    patch("pipeline.news_client.time_module.sleep"):
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-04", run_mode="single")
+
+            self.assertEqual([a["id"] for a in articles], ["page-1-article", "page-2-article"])
+            self.assertEqual(requests_get.call_count, 2)
+
+            first_call = requests_get.call_args_list[0]
+            second_call = requests_get.call_args_list[1]
+            self.assertIn("published_utc.gte", first_call.kwargs["params"])
+            self.assertEqual(second_call.args[0], "https://api.polygon.io/v2/reference/news?cursor=abc")
+            self.assertEqual(second_call.kwargs["params"], {"apiKey": "fake-key"})
+
+
+class _FakeNewsClient:
+    def __init__(self, articles):
+        self.articles = articles
+
+    def fetch(self, ticker, start, end):
+        return self.articles
+
+
+class _FakeScorer:
+    def __init__(self, scores_by_id):
+        self.scores_by_id = scores_by_id
+
+    def score_all(self, articles):
+        return [{**a, "sentiment": self.scores_by_id.get(a["id"])} for a in articles]
 
 
 if __name__ == "__main__":

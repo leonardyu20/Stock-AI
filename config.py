@@ -23,12 +23,22 @@ ARTICLE_CACHE_PATH = DATABASE_PATH  # PolygonNewsClient's default cache path
 RUN_MODE = "multi"  # "single" or "multi"
 RUN_GRID_SEARCH = False  # applies when RUN_MODE == "multi"
 DECISION_DATE = "2024-05-10"  # used when RUN_MODE == "single"
-LOOKBACK_DAYS = 15  # number of calendar days of news history to include before T
-PREDICTION_HORIZON_DAYS = 6  # number of trading sessions ahead to compare
+LOOKBACK_DAYS = 2  # number of calendar days of news history to include before T
+PREDICTION_HORIZON_DAYS = 1  # number of trading sessions ahead to compare
 PRICE_CACHE_START_BUFFER_DAYS = 7
 PRICE_CACHE_END_BUFFER_DAYS = 7
 SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing
 RUN_BASELINES = True  # when True, run random/always-up/momentum baseline evaluations
+
+# Locked date-block split (project_summary.md Section 4) -- decided in advance,
+# not to be adjusted after looking at results. training: model fitting only.
+# validation: walk-forward window/feature/hyperparameter tuning only. test:
+# touched exactly once, at the very end.
+DATE_BLOCKS = {
+    "train": ("2023-01-01", "2023-09-30"),
+    "validation": ("2023-10-01", "2024-08-31"),
+    "test": ("2024-09-01", "2024-12-31"),
+}
 # --------------------------------------------------------------------------
 
 

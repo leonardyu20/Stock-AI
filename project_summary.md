@@ -1,16 +1,21 @@
 # Project: Stock News Sentiment → Price Direction Predictor
 
-**Status as of this document:** Planning complete, the data source is selected,
-and the pipeline is now a configurable backtesting harness in `main.py` that can
-run either a single decision date or a multi-date evaluation over trading-day
-sessions in a configured window. The workflow now includes UTC-normalized news/
-price timing, calendar-day news lookback, article caching, FinBERT sentiment
-caching, a simple win-rate summary, and baseline comparisons against random,
-always-up, and momentum price predictors. Price-label fetching is implemented
-in `prices.py` via yfinance, and the behavior is covered by unit tests in
-`test_main.py`.
-**Not yet done:** walk-forward window/horizon selection, feature engineering,
-and a real trained classifier.
+**Status as of this document:** The pipeline has been refactored from a single
+script into a class-based architecture split across `config.py`, `database.py`,
+`prices.py`, `main.py`, and a `pipeline/` package (see Section 7). All caches
+(articles, FinBERT sentiment scores, price bars) and the labeled training
+dataset now live in one SQLite database (`pipeline.db`) instead of separate
+JSON files. The lookback/horizon window has been swept via grid search and is
+now **locked at 2 calendar days lookback / 1 trading session horizon**
+(Section 3). A dataset-export pipeline (`pipeline/dataset.py`,
+`build_training_dataset.py`) builds labeled `(features, realized label)` rows
+for Stage 3 training, tagged by the locked date-block split. Article fetching
+is now manual and rate-limit-aware (`fetch_articles.py`, `run_mode="single"`),
+with paginated live fetches and a fetch-window coverage ledger so automated
+"multi" mode evaluation runs never trigger live Polygon calls.
+**Not yet done:** engineered features beyond mean sentiment (Stage 2), a
+`GridSearchRunner` sweep properly scoped to the validation block with genuine
+walk-forward folds, and a real trained classifier (Stage 3).
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -70,8 +75,8 @@ Key modeling decisions already made and reasoned through:
 
 | Decision | Value | Notes |
 |---|---|---|
-| Data window (lookback) | Start with a few days (e.g. 3–5) | Financial news decays fast; longer windows dilute more than they add. This lookback is now interpreted as calendar days before T. |
-| Prediction horizon | Start with **next-day close vs. close at T** | Simplest, most defensible starting point. Sweep {1, 3, 5} days later via walk-forward, not by grid-searching for best backtest return. Realized as `prices.py get_price_label(..., horizon_days=1)`; horizon counts **trading** sessions, not calendar days. |
+| Data window (lookback) | **Locked: 2 calendar days** | Financial news decays fast; longer windows dilute more than they add. Chosen via a grid search over lookback/horizon values evaluated with the barebones mean+threshold model (not the final model). Interpreted as calendar days before T; wired as `config.LOOKBACK_DAYS`. |
+| Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Confirmed via the same grid search as the lookback window. Realized as `prices.py get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
 | Deadband | 0.5% — must be set **before** looking at results | Moves smaller than this threshold should be dropped/labeled "flat," not forced into up/down, or the model trains on noise. Wired as the `deadband` arg of `get_price_label`; currently defaults to `0.0` (no flat band) — set an intentional value before the first real run. |
 | Sentiment scoring text | Title + description (Polygon free/basic tier does not reliably provide full article body) | Deliberate simplification, not an oversight. Revisit if full-text access is added later. |
 | Base model for Stage 1 | FinBERT (`ProsusAI/finbert`) | Truncates at 512 tokens — irrelevant at title+description length, but note if full text is ever used. |
@@ -185,76 +190,131 @@ for the same stock/window and reports: article count (density), oldest
 article reached (depth), timestamp presence, and a human-readable sample for
 sentiment sanity-checking. Used to select Polygon as the data source.
 
-**File: `main.py`**
-The core pipeline is now a working evaluation harness for both single-date and
-multi-date runs:
-- Fetches articles for one ticker/date range from Polygon, scores them with
-  FinBERT, and aggregates them into a simple mean-sentiment signal.
-- Computes a barebones up/down prediction from the mean sentiment via a
-  zero-threshold rule.
-- Compares that prediction to the realized price direction by fetching the
-  close at `WINDOW_END` (or the current decision date) and the close one trading
-  session later via `prices.get_price_label(...)`, then reports whether the
-  prediction matched the actual outcome.
-- Normalizes the news-window end boundary and the price-label comparison path to
-  UTC while preserving the market-close cutoff for the end of the day.
-- Treats `LOOKBACK_DAYS` as calendar days for news, and resolves multi-run
-  evaluation dates to trading sessions only.
-- Added persistent caches for both article metadata and FinBERT sentiment scores,
-  keyed by article ID so repeated runs can reuse results without re-fetching or
-  re-scoring the same articles.
-- Added a multi-run mode that evaluates every decision date between
-  `WINDOW_START` and `WINDOW_END` automatically on trading days only, plus a
-  summary printout for the average win rate across the sampled dates.
-- Added a grid-search mode over lookback and horizon values; each parameter
-  pair now also records the momentum baseline score for the same window.
-- Added three simple baselines for comparison: a random predictor, an
-  always-up predictor, and a price-only momentum predictor using the configured
-  lookback window, each reporting its aggregate success rate after the
-  sentiment-based loop.
-- Added config toggles for baseline execution and grid search, so the same
-  harness can run a fixed-window evaluation or a parameter sweep.
-- Added a test-only config flag, `SKIP_CACHING_FOR_TESTING`, that forces fresh
-  API fetches and avoids both article and FinBERT caching while debugging.
+### Architecture
 
-**File: `prices.py`**
-Price-label side of the pipeline, using **yfinance** (chosen source for prices).
-- `get_price_label(ticker, T, horizon_days, deadband)` — returns the reference
-  close (last trading session *completed as of T*), the close `horizon` trading
-  sessions later, the signed return, and the `{up, down, flat}` label; returns
-  `None` when no leakage-safe label exists (T predates history, or the future
-  session hasn't settled yet).
-- If `T` falls on a non-trading day, the reference session is the next
-  available trading day instead of the previous one.
-- Guardrails baked in: no same-day-close leak for intraday T (mid-day T falls
-  back to the previous session); horizon counts *trading* sessions, not calendar
-  days; everything is normalized to UTC for comparisons while still anchoring
-  the market close in `America/New_York`; adjusted close so splits/dividends
-  don't look like moves; in-progress current-day bars are dropped so only
-  settled closes are ever used.
-- `get_trading_days(ticker, start_date, end_date)` returns only the actual
-  trading sessions in the requested range and is used by `main.py` to drive
-  multi-date evaluation.
-- `_demo()` (run `python prices.py`) prints a small hand-trace set to eyeball
-  the labels against a chart — the price side of a Phase 1 trace.
+The pipeline is a class-based architecture (one responsibility per module)
+instead of a single monolithic script, and all persistent state lives in one
+shared SQLite database instead of separate JSON files.
 
-**File: `test_main.py`**
-- Adds lightweight unit tests for the new `compare_prediction_to_actual()`
-  helper, including matched, mismatched, and missing-price-label cases.
-- Covers window-bound normalization, article-cache reuse, sentiment-cache reuse,
-  trading-day multi-date resolution logic, and the new random, always-up, and
-  momentum baseline helpers.
+**Cross-cutting modules (repo root):**
+- **`config.py`** — run-level settings (`STOCK`, `WINDOW_START`/`WINDOW_END`,
+  `LOOKBACK_DAYS`, `PREDICTION_HORIZON_DAYS`, `DATE_BLOCKS`, cache paths) plus
+  the `RunConfig` dataclass `main()` builds from. Mutable settings that get
+  swept mid-run (`LOOKBACK_DAYS`, `PREDICTION_HORIZON_DAYS`) are read as
+  `config.NAME` everywhere, never `from config import NAME`, so a grid
+  search's live mutation is visible across every module.
+- **`database.py`** — shared SQLite connection (cached per path) and schema
+  for `articles`, `sentiment_scores`, `price_bars`, `training_examples`, and
+  `fetched_article_windows`.
+- **`prices.py`** — price-label side of the pipeline via yfinance;
+  `get_price_label`, `get_price_momentum_signal`, `get_trading_days`,
+  `warm_price_cache`. Stores individual `price_bars` rows instead of JSON
+  "windows," with coverage inferred from the MIN/MAX cached date per ticker
+  (safe here because price data is dense/contiguous, unlike articles — see
+  `fetched_article_windows` below).
+- **`main.py`** — resolves decision dates and wires the pipeline together;
+  `main()` builds a `RunConfig` and dispatches to single-date, multi-date, or
+  grid-search evaluation.
+
+**`pipeline/` package:**
+- **`time_windows.py`** — `build_polygon_window_bounds`, `resolve_news_window`.
+- **`caches.py`** — `ArticleCache` (articles plus the `fetched_article_windows`
+  coverage ledger) and `SentimentCache` (scores keyed by `(article_id,
+  model_id)`, so scoring with a different/fine-tuned model never silently
+  collides with an old model's cached score).
+- **`news_client.py`** — `PolygonNewsClient` (Stage A); live fetches follow
+  Polygon's `next_url` pagination cursor instead of reading only the first
+  page of results.
+- **`sentiment_scorer.py`** — `FinBertScorer` (Stage B), carries its own
+  `model_id` and passes it through to `SentimentCache`.
+- **`pipeline_stages.py`** — `SentimentAggregator` (Stage 2, still barebones:
+  mean sentiment + article count) and `DirectionClassifier` (Stage 3, still a
+  zero-threshold rule — the swap point for a trained classifier).
+- **`price_service.py`** — `PriceLabelService`, a thin injectable wrapper
+  around `prices.py`.
+- **`evaluation.py`** — `PredictionEvaluator` (compare/summarize hit-miss
+  stats).
+- **`baselines.py`** — `RandomBaseline`, `AlwaysUpBaseline`,
+  `MomentumBaseline`, `BaselineEvaluator` (Section 5's three baselines).
+- **`orchestration.py`** — `SentimentPipeline` (Stage A→B→2→3 for one
+  decision date), `BacktestRunner` (many dates), `GridSearchRunner` (sweeps
+  lookback/horizon values with the barebones model).
+- **`dataset.py`** — `DatasetBuilder` (Stage A→B→2 for one decision date,
+  deliberately skipping Stage 3, paired with the *realized* price label
+  instead of a prediction) and `TrainingExampleStore` (persists/loads
+  `training_examples` rows, tagged by split via `resolve_split(decision_date)`
+  against `config.DATE_BLOCKS`).
+
+**Standalone scripts:**
+- **`migrate_json_to_db.py`** — one-off, idempotent backfill of the legacy
+  `article_cache.json` / `finbert_score_cache.json` / `price_cache.json` into
+  `pipeline.db`.
+- **`build_training_dataset.py`** — builds and saves one labeled
+  `training_examples` row per trading day across the full locked date-block
+  span; safe to run incrementally (dates without cached article coverage are
+  silently skipped, not errored).
+- **`fetch_articles.py`** — manually fetch-and-cache one `(ticker, start,
+  end)` window of articles, always live (`run_mode="single"`) — the only way
+  article data enters the cache now (see below).
+
+**`test_main.py`** — unit tests for the above, including SQLite-backed cache
+fixtures, a pagination/cursor test, and a regression test for the
+fetch-coverage bug described below.
+
+### Implemented this session
+
+- **SQLite migration.** Replaced the three JSON caches with `pipeline.db`, so
+  `articles`, `sentiment_scores`, and `price_bars` can eventually be joined
+  directly instead of needing hand-written export code.
+- **Sentiment scores keyed by model.** `sentiment_scores` is keyed by
+  `(article_id, model_id)` rather than article ID alone, so a future
+  fine-tuned/alternate sentiment model can't silently reuse a stale score
+  from a different model.
+- **Training dataset export.** `pipeline/dataset.py` + `build_training_dataset.py`
+  + the `training_examples` table — the first concrete step toward training
+  Stage 3, producing `(features, realized label)` rows split by the locked
+  train/validation/test date blocks (`config.DATE_BLOCKS`, also added this
+  session).
+- **Fixed a real cache-coverage bug.** The article cache used to ask "has
+  this ticker ever had *anything* cached?" to decide whether to skip a live
+  fetch in "multi" mode — so once any article existed for a ticker, a query
+  for a completely different, never-fetched date range was silently treated
+  as "verified empty" instead of triggering a fetch. Fixed with an explicit
+  `fetched_article_windows` ledger (`ArticleCache.record_fetch`) that merges
+  overlapping/adjacent fetched ranges on write. This needed a different fix
+  than `price_bars`' MIN/MAX approach: news is sparse, so the MIN/MAX of
+  article timestamps doesn't tell you what range was actually queried (a
+  15-day fetch with news on only 2 of those days would look like a 2-day
+  covered span if coverage were inferred from the data itself).
+- **Pagination.** `PolygonNewsClient._fetch_live` now follows Polygon's
+  `next_url` cursor (capped, with a small inter-page delay) instead of
+  silently truncating to the first page/1000 results.
+- **Manual, rate-limit-aware article fetching.** Because Polygon enforces a
+  per-minute call limit, "multi" mode evaluation runs (backtests, grid
+  search, dataset building) never trigger live fetches on a cache miss — they
+  only read `pipeline.db`. `fetch_articles.py` is the explicit, manually-paced
+  way to prime the cache. Chunking by month needs **shared boundary dates**
+  (e.g. `2023-01-01`→`2023-02-01`, then `2023-02-01`→`2023-03-01`) to
+  actually merge in the ledger — `build_polygon_window_bounds` anchors a
+  window's start at midnight and its end at market close, so disjoint
+  calendar-day chunks (`...-01-31` then `...-02-01`) leave an 8-hour gap.
+- **Locked the lookback/horizon window** (Section 3): 2 calendar days
+  lookback, 1 trading session horizon, chosen via a `GridSearchRunner` sweep
+  using the barebones mean+threshold model. Caveat: `GridSearchRunner` does
+  not yet scope itself to `config.DATE_BLOCKS["validation"]` or implement
+  rolling walk-forward folds — this sweep ran against a manually configured
+  window, not something the tool enforces itself. Worth tightening if the
+  window is ever revisited.
 
 **Not yet implemented:**
-- Exporting the trading-day evaluation results as a persistent labeled dataset
-  instead of only printing summaries.
-- Date-block split logic (train/validation/test by calendar date).
-- Walk-forward validation loop for window/horizon selection.
+- Anything beyond mean/count in `SentimentAggregator` — no recency
+  weighting, dispersion, or volume features yet. This is next (Section 8).
+- A real trained classifier — `DirectionClassifier` is still the barebones
+  zero-threshold rule.
+- `GridSearchRunner` properly scoped to the validation block with genuine
+  rolling walk-forward folds (see above).
 - Deduplication of syndicated articles.
 - Timestamp-immutability re-check (rerun-and-diff).
-- Anything beyond the mean/threshold — no engineered features (recency
-  weighting, dispersion, volume) and no trained classifier yet. These come
-  **after** the barebones skeleton passes verification, not before.
 
 ---
 
@@ -267,18 +327,28 @@ Price-label side of the pipeline, using **yfinance** (chosen source for prices).
    move.**
 3. Hand-trace one full example per Phase 1, including the price/label side and
    the new prediction-vs-actual output.
-4. Decide the concrete date-block cut dates (Section 4).
-5. Build the loop: repeat the single-window pipeline across many T's within
-   the training/validation blocks only, to build a labeled dataset.
+4. ~~Decide the concrete date-block cut dates (Section 4).~~ **Done —
+   `config.DATE_BLOCKS`, resolved per-row by `pipeline/dataset.py`'s
+   `resolve_split`.**
+5. ~~Build the loop: repeat the single-window pipeline across many T's within
+   the training/validation blocks only, to build a labeled dataset.~~ **Done —
+   `pipeline/dataset.py` (`DatasetBuilder`, `TrainingExampleStore`) and
+   `build_training_dataset.py`.**
 6. Build the evaluation harness; sanity-check it against the "always up",
   random, and momentum baselines (Phase 3) before trusting any real-model
-  number.
-7. Run the coarse walk-forward sweep over a small grid of lookback/horizon
+  number. **The harness is built (`pipeline/baselines.py`); the sanity-check
+  itself — confirming random scores ≈50% and always-up scores ≈ up-day rate
+  through the real evaluation code — is still an open verification item.**
+7. ~~Run the coarse walk-forward sweep over a small grid of lookback/horizon
    values on the validation block only, using the simple mean+threshold
-   model — not the final model — to choose windows.
-8. Only after windows are locked: build engineered features (recency
-   weighting, dispersion, volume, trend) and a real classifier
-   (logistic regression / gradient boosting), tuned on the validation block.
+   model — not the final model — to choose windows.~~ **Done — locked at
+   2 calendar days lookback / 1 trading session horizon (Section 3). Caveat:
+   `GridSearchRunner` isn't yet scoped to the validation block or genuinely
+   walk-forward (Section 7); revisit if the window is ever reopened.**
+8. **Up next.** Build engineered features (recency weighting, dispersion,
+   volume, trend) in `SentimentAggregator`, then a real classifier (logistic
+   regression / gradient boosting) trained on `training_examples`, tuned on
+   the validation block.
 9. Run once, at the very end, on the sealed test block. Report that number
    as-is.
 

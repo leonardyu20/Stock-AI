@@ -12,6 +12,7 @@ Run once:
 
 import json
 import os
+from datetime import datetime
 
 import config
 import database
@@ -42,6 +43,19 @@ def migrate_articles(path=ARTICLE_CACHE_JSON):
             continue
         cache.store(ticker, articles)
         total += len(articles)
+
+        # Backfill a coverage record so these migrated articles aren't
+        # treated as "unfetched" by the ledger-based coverage check. This is
+        # a pragmatic approximation -- we don't have the original historical
+        # fetch-call log -- spanning the migrated data's own MIN/MAX date per
+        # ticker. Articles with no timestamp don't contribute a bound.
+        times = [
+            datetime.fromisoformat(str(a["time"]).replace("Z", "+00:00"))
+            for a in articles if a.get("time")
+        ]
+        if times:
+            cache.record_fetch(ticker, min(times).date().isoformat(), max(times).date().isoformat())
+
         print(f"  {ticker}: {len(articles)} articles")
 
     print(f"Migrated {total} articles from {path}")

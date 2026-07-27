@@ -1,10 +1,11 @@
 """
-Shared SQLite connection + schema for the project's caches.
+Shared SQLite connection + schema for the project's caches and datasets.
 
-articles, sentiment_scores, and price_bars all live in one database file
-(config.DATABASE_PATH by default) so they can eventually be joined directly --
-e.g. building a labeled training dataset from articles + sentiment_scores +
-price_bars in a single query, instead of hand-written export code.
+articles, sentiment_scores, price_bars, and training_examples all live in one
+database file (config.DATABASE_PATH by default) so they can eventually be
+joined directly -- e.g. building training_examples from articles +
+sentiment_scores + price_bars in a single query, instead of hand-written
+export code that duplicates the join logic.
 
 No foreign key from sentiment_scores to articles is declared or enforced.
 That would otherwise be the natural relationship, but ArticleCache and
@@ -45,6 +46,20 @@ def _init_schema(conn):
         );
         CREATE INDEX IF NOT EXISTS idx_articles_ticker_time ON articles (ticker, time);
 
+        -- Records which (ticker, window) ranges have actually been queried
+        -- against Polygon, merged into disjoint spans on write (see
+        -- ArticleCache.record_fetch). Articles are sparse, so unlike
+        -- price_bars, MIN/MAX of article timestamps can't tell you what range
+        -- was actually fetched -- a 15-day fetch with only 2 days of real news
+        -- would look like a 2-day covered span if inferred from the data
+        -- alone. This ledger tracks fetch history explicitly instead.
+        CREATE TABLE IF NOT EXISTS fetched_article_windows (
+            ticker TEXT NOT NULL,
+            start_time TEXT NOT NULL,
+            end_time TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_fetched_article_windows_ticker ON fetched_article_windows (ticker);
+
         CREATE TABLE IF NOT EXISTS sentiment_scores (
             article_id TEXT NOT NULL,
             model_id TEXT NOT NULL,
@@ -58,6 +73,18 @@ def _init_schema(conn):
             open REAL,
             close REAL,
             PRIMARY KEY (ticker, date)
+        );
+
+        CREATE TABLE IF NOT EXISTS training_examples (
+            ticker TEXT NOT NULL,
+            decision_date TEXT NOT NULL,
+            lookback_days INTEGER NOT NULL,
+            horizon_days INTEGER NOT NULL,
+            split TEXT,
+            features TEXT NOT NULL,
+            label TEXT NOT NULL,
+            actual_return REAL,
+            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days)
         );
         """
     )
