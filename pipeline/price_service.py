@@ -2,6 +2,7 @@
 Thin collaborator around prices.py for the pipeline/baseline layers.
 """
 
+import config
 from prices import PRICE_CACHE_PATH, get_price_label, get_price_momentum_signal, get_trading_days, warm_price_cache
 
 
@@ -10,10 +11,10 @@ class PriceLabelService:
     injectable interface instead of importing yfinance-backed functions
     directly, so it can be faked in tests without hitting the network."""
 
-    def get_label(self, ticker, T, horizon_days=1, deadband=0.0):
+    def get_label(self, ticker, T, horizon_days=1, deadband=config.DEADBAND):
         return get_price_label(ticker, T, horizon_days=horizon_days, deadband=deadband)
 
-    def get_momentum_signal(self, ticker, T, lookback_days=3, deadband=0.0):
+    def get_momentum_signal(self, ticker, T, lookback_days=3, deadband=config.DEADBAND):
         return get_price_momentum_signal(ticker, T, lookback_days=lookback_days, deadband=deadband)
 
     def get_trading_days(self, ticker, start_date, end_date):

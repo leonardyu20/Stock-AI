@@ -262,7 +262,7 @@ def get_trading_days(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
     return [session_date.isoformat() for session_date in frame.index if start_date <= session_date <= end_date]
 
 
-def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=0.0, cache_path=PRICE_CACHE_PATH):
+def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=config.DEADBAND, cache_path=PRICE_CACHE_PATH):
     """Compute a simple momentum signal from the prior N trading sessions.
 
     The signal is based on the return from the close N sessions before the
@@ -316,7 +316,7 @@ def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=0.0, cache_pa
         "return": ret,
         "label": label,
     }
-def get_price_label(ticker, T, horizon_days=1, deadband=0.0, cache_path=PRICE_CACHE_PATH):
+def get_price_label(ticker, T, horizon_days=1, deadband=config.DEADBAND, cache_path=PRICE_CACHE_PATH):
     """Compute the price-direction label for one (ticker, T).
 
     Args:

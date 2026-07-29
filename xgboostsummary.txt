@@ -1,0 +1,15 @@
+XGBoost summary:
+
+Goal: predict a value as accurately as possible.
+Start with a baseline guess (e.g., the average of all target values).
+Build decision trees one at a time, each one correcting the errors left over from all previous trees combined.
+Before each tree is built, every data point gets two values based on the current prediction: gradient (how much and which direction to correct) and hessian (how sensitive/confident that correction should be — essentially a weight).
+To build a tree, XGBoost tests possible splits (per feature, either at every value or grouped into buckets for speed) and scores each using a gain formula based on gradients and hessians, with a regularization term that discounts splits backed by too little data. Missing values are automatically routed to whichever side scores better.
+Trees grow until a max depth, then get pruned back where splits didn't provide enough gain.
+Each leaf gets a correction value (sum of gradients ÷ sum of hessians + regularization), scaled by a learning rate, and added to the running prediction.
+This repeats for many trees, each fixing what's left unexplained.
+Prediction: a new data point passes through every tree, picks up each tree's (learning-rate-scaled) leaf correction, and all corrections are summed with the baseline for the final prediction.
+
+Why XGBoost over standard gradient boosting: it's built for speed (parallelization, cache-efficient computation, out-of-core and distributed support), resists overfitting via built-in regularization, makes more precise corrections by using both gradient and hessian (Newton boosting), handles missing data automatically, and includes cross-validation and extensive tuning options in its core workflow.
+
+
