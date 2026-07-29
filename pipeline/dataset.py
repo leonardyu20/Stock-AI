@@ -57,6 +57,7 @@ class DatasetBuilder:
             "decision_date": decision_date,
             "lookback_days": lookback_days,
             "horizon_days": horizon_days,
+            "model_id": self.scorer.model_id,
             "features": features,
             "label": price_info["label"],
             "actual_return": price_info["return"],
@@ -73,8 +74,9 @@ class DatasetBuilder:
 
 class TrainingExampleStore:
     """Persists labeled examples, keyed by (ticker, decision_date, lookback_days,
-    horizon_days) so the same date can be re-exported under a different
-    lookback/horizon sweep without colliding with a previous window's row.
+    horizon_days, model_id) so the same date can be re-exported under a
+    different lookback/horizon sweep -- or a different sentiment model --
+    without colliding with a previous row.
     """
 
     def __init__(self, path=None):
@@ -83,13 +85,14 @@ class TrainingExampleStore:
     def _insert(self, example):
         self.conn.execute(
             "INSERT OR REPLACE INTO training_examples "
-            "(ticker, decision_date, lookback_days, horizon_days, split, features, label, actual_return) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "(ticker, decision_date, lookback_days, horizon_days, model_id, split, features, label, actual_return) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 example["ticker"],
                 example["decision_date"],
                 example["lookback_days"],
                 example["horizon_days"],
+                example.get("model_id", "ProsusAI/finbert"),
                 resolve_split(example["decision_date"]),
                 json.dumps(example["features"]),
                 example["label"],
@@ -106,7 +109,7 @@ class TrainingExampleStore:
             self._insert(example)
         self.conn.commit()
 
-    def load(self, ticker=None, split=None, lookback_days=None, horizon_days=None):
+    def load(self, ticker=None, split=None, lookback_days=None, horizon_days=None, model_id=None):
         """Returns matching rows as dicts, with `features` parsed back from JSON."""
         query = "SELECT * FROM training_examples WHERE 1=1"
         params = []
@@ -122,6 +125,9 @@ class TrainingExampleStore:
         if horizon_days is not None:
             query += " AND horizon_days = ?"
             params.append(horizon_days)
+        if model_id is not None:
+            query += " AND model_id = ?"
+            params.append(model_id)
         query += " ORDER BY decision_date"
 
         rows = self.conn.execute(query, params).fetchall()
@@ -131,6 +137,7 @@ class TrainingExampleStore:
                 "decision_date": row["decision_date"],
                 "lookback_days": row["lookback_days"],
                 "horizon_days": row["horizon_days"],
+                "model_id": row["model_id"],
                 "split": row["split"],
                 "features": json.loads(row["features"]),
                 "label": row["label"],

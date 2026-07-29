@@ -20,8 +20,16 @@ Install once:
     pip install scikit-learn xgboost joblib
 
 Run:
-    python train_classifiers.py
+    python train_classifiers.py [model_id]
+
+model_id selects which sentiment scorer's training_examples rows to train on
+(defaults to ProsusAI/finbert); pass models/finbert-finetuned-sentiment to
+evaluate the fine-tuned classifier's rows instead, once built via
+build_training_dataset.py.
 """
+
+import re
+import sys
 
 import joblib
 from sklearn.linear_model import LogisticRegression
@@ -92,14 +100,15 @@ def _confidence_buckets(model, X, usable_rows, n_bins=4):
     return results
 
 
-def main(ticker=None, lookback_days=None, horizon_days=None):
+def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/finbert"):
     ticker = ticker or config.STOCK
     lookback_days = lookback_days or config.LOOKBACK_DAYS
     horizon_days = horizon_days or config.PREDICTION_HORIZON_DAYS
+    print(f"Training on training_examples rows built with model_id={model_id}")
 
     store = TrainingExampleStore()
-    train_rows = store.load(ticker=ticker, split="train", lookback_days=lookback_days, horizon_days=horizon_days)
-    validation_rows = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days)
+    train_rows = store.load(ticker=ticker, split="train", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
+    validation_rows = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
 
     X_train, y_train, _, train_dropped = _rows_to_xy(train_rows)
     X_validation, y_validation, validation_usable_rows, validation_dropped = _rows_to_xy(validation_rows)
@@ -127,13 +136,15 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
         ),
     }
 
+    model_id_slug = re.sub(r"[^A-Za-z0-9]+", "_", model_id).strip("_")
+
     print("\nModel results on validation split:")
     for name, model in models.items():
         model.fit(X_train, y_train)
         classifier = TrainedClassifier(model, FEATURE_KEYS)
         summary = _evaluate(classifier, validation_rows)
         print(f"  {name:20s}: {summary['success_rate']:.2%} ({summary['successes']}/{summary['total']})")
-        joblib.dump(model, f"{name}.joblib")
+        joblib.dump(model, f"{name}_{model_id_slug}.joblib")
 
     print("\nBaseline results on the same validation dates:")
     baseline_evaluator = BaselineEvaluator()
@@ -156,4 +167,5 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
 
 
 if __name__ == "__main__":
-    main()
+    model_id = sys.argv[1] if len(sys.argv) > 1 else "ProsusAI/finbert"
+    main(model_id=model_id)

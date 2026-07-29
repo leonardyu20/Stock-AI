@@ -5,9 +5,10 @@ price label) for every trading day across the locked date-block split
 
 This is the first step toward training Stage 3 (project_summary.md Section 8,
 step 8) -- nothing can be trained until these rows exist. Examples are keyed
-by (ticker, decision_date, lookback_days, horizon_days), so re-running this
-under a different lookback/horizon sweep doesn't collide with a previous
-window's rows; it just adds more.
+by (ticker, decision_date, lookback_days, horizon_days, model_id), so
+re-running this under a different lookback/horizon sweep -- or a different
+sentiment model entirely -- doesn't collide with a previous run's rows; it
+just adds more.
 
 Unlike migrate_json_to_db.py, this hits the live Polygon API and FinBERT for
 any decision date not already cached in pipeline.db -- expect it to be slow
@@ -16,8 +17,15 @@ before. Each example is saved as soon as it's built, so an interrupted run
 doesn't lose already-processed dates.
 
 Run:
-    python build_training_dataset.py
+    python build_training_dataset.py [model_name]
+
+model_name defaults to ProsusAI/finbert; pass e.g.
+models/finbert-finetuned-sentiment to build a second, independently-keyed set
+of examples using the fine-tuned classifier instead, for comparison via
+train_classifiers.py.
 """
+
+import sys
 
 import config
 from pipeline.dataset import DatasetBuilder, TrainingExampleStore, resolve_split
@@ -34,7 +42,7 @@ def _full_date_block_span():
     return min(starts), max(ends)
 
 
-def main(ticker=None, lookback_days=None, horizon_days=None):
+def main(ticker=None, lookback_days=None, horizon_days=None, model_name="ProsusAI/finbert"):
     ticker = ticker or config.STOCK
     lookback_days = lookback_days or config.LOOKBACK_DAYS
     horizon_days = horizon_days or config.PREDICTION_HORIZON_DAYS
@@ -42,7 +50,7 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
     window_start, window_end = _full_date_block_span()
     print(
         f"Building labeled dataset for {ticker}, {window_start}..{window_end} "
-        f"(lookback_days={lookback_days}, horizon_days={horizon_days})"
+        f"(lookback_days={lookback_days}, horizon_days={horizon_days}, model_name={model_name})"
     )
 
     print(f"Priming price cache for {ticker}, {window_start}..{window_end}")
@@ -51,7 +59,7 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
     decision_dates = get_trading_days(ticker, window_start, window_end, cache_path=PRICE_CACHE_PATH)
     print(f"{len(decision_dates)} trading days to process")
 
-    scorer = FinBertScorer()
+    scorer = FinBertScorer(model_name=model_name)
     news_client = PolygonNewsClient(config.POLYGON_KEY)
     builder = DatasetBuilder(scorer, news_client)
     store = TrainingExampleStore()
@@ -78,4 +86,5 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
 
 
 if __name__ == "__main__":
-    main()
+    model_name = sys.argv[1] if len(sys.argv) > 1 else "ProsusAI/finbert"
+    main(model_name=model_name)

@@ -7,28 +7,46 @@ dataset in one SQLite database (`pipeline.db`). The lookback/horizon window is
 **locked at 2 calendar days / 1 trading session**, and the deadband is
 **locked at 0.5%** (Section 3). Article fetching is manual and rate-limit-aware
 (`fetch_articles.py`); all 502 trading days across the full locked date-block
-span now have real article coverage (0 skipped when building
-`training_examples`, down from 161 skipped before the back half of 2024 was
-fetched). `SentimentAggregator` has grown two engineered features beyond the
-barebones mean (`sentiment_dispersion`, `recency_weighted_sentiment` --
-`mean_sentiment` itself was dropped from the trained feature set after
-confirming it's ~94% correlated with the recency-weighted version, i.e.
-redundant given the short lookback). `LogisticRegression` and `XGBoost` have
-been fit and evaluated on this feature set (`train_classifiers.py`,
-`TrainedClassifier`).
-**The honest current result: neither model beats the "always predict up"
-baseline** on the full validation split (54.27% always-up vs. 53.66%
-logistic regression vs. 51.22% XGBoost) -- an earlier apparent win was an
-artifact of an incomplete validation set missing its second half. A
-confidence-bucket diagnostic (`train_classifiers.py`) also shows neither
-model's confidence tracks its actual correctness yet. This is reported as a
-real research result, not a bug -- see Section 5.
+span have real article coverage (0 skipped when building
+`training_examples`). Articles are deduplicated (`pipeline/dedup.py`, exact
+match on normalized title + publish date) before scoring/aggregation.
+`SentimentAggregator` has grown two engineered features beyond the barebones
+mean (`sentiment_dispersion`, `recency_weighted_sentiment` -- `mean_sentiment`
+itself was dropped from the trained feature set as ~94% correlated with the
+recency-weighted version given the short lookback). `LogisticRegression` and
+`XGBoost` have been fit and evaluated on this feature set
+(`train_classifiers.py`, `TrainedClassifier`).
+
+**Stage 1 (sentiment model) training has now been attempted, end to end.**
+FinBERT was domain-adapted via continued MLM pretraining on Big-Seven tech
+news text from FNSPID (labels never used -- text only), then fine-tuned into
+a real 3-way sentiment classifier on a combined, human-labeled dataset
+(Financial PhraseBank + SEntFiN, single-entity headlines only, deduped,
+locked 70/15/15 split). The fine-tuned classifier is a substantially better
+*general* sentiment model (90.05% test accuracy vs. 77.85% for the original
+`ProsusAI/finbert`, same held-out test set). **But wiring it into Stage
+3 did not help the thing this project actually cares about**: rebuilt
+`training_examples` under the new model_id and re-ran `train_classifiers.py`
+side by side with the original -- the fine-tuned model's downstream
+logistic-regression/XGBoost results (51.83%/46.34%) are, if anything, slightly
+*worse* than the original's (53.66%/50.61%), and both remain below the
+54.27% "always predict up" baseline. See Section 7 for the full writeup and
+why this is informative rather than just a dead end.
+
+**Also decided and worth remembering:** FinMarBa (a candidate Stage 1 labeled
+dataset) was deliberately **rejected** after research showed its sentiment
+labels are derived from post-headline price movement, not human judgment --
+using it would have collapsed Stage 1 and Stage 3's independence, the same
+proxy-label trap already ruled out earlier in this project. FNSPID was used
+instead, but only as unlabeled text for MLM pretraining, never for its own
+(LLM-derived) sentiment labels.
+
 **Not yet done:** a `GridSearchRunner` sweep properly scoped to the validation
-block with genuine walk-forward folds; deduplication of syndicated articles;
-Stage 1 (sentiment model) training, blocked on sourcing real sentiment labels
-rather than price-direction proxies (Section 7); and wiring a trained
-classifier into the live `SentimentPipeline`, which would be premature while
-it doesn't beat the baselines.
+block with genuine walk-forward folds; wiring any trained classifier into the
+live `SentimentPipeline`, which would be premature while nothing yet beats
+baselines; and figuring out why a more accurate sentiment classifier didn't
+translate into a better price-direction predictor (see Section 7's honest
+interpretation).
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -56,7 +74,11 @@ Articles (from Polygon, window before T)
         │
         ▼
 Stage 1: Score each article's sentiment  →  continuous score, NOT a label
-        │  (currently: FinBERT on title+description; Polygon may not give full body)
+        │  (LIVE pipeline: ProsusAI/finbert on title+description; Polygon may
+        │   not give full body. A domain-adapted + fine-tuned alternative
+        │   exists (models/finbert-finetuned-sentiment) -- a better general
+        │   sentiment classifier, but not yet shown to improve Stage 3, so
+        │   not swapped in as the default -- see Section 7)
         ▼
 Stage 2: Aggregate the window's scores into a fixed-size feature vector
         │  (mean sentiment, article count, sentiment dispersion, and
@@ -187,8 +209,11 @@ the up/down label is correct.
 - Empty/thin windows (0 or 1 articles) — decide explicitly what happens
   (skip the sample vs. predict neutral), don't let it silently crash or
   produce garbage.
-- Duplicate/syndicated articles (same wire story on many outlets) —
-  inflates mean and volume features if not deduplicated.
+- [x] Duplicate/syndicated articles (same wire story on many outlets) —
+  would inflate mean and dispersion/count features if not deduplicated.
+  Fixed: `pipeline/dedup.py`'s `dedupe_articles` collapses same (publish
+  date, normalized title) duplicates before scoring, wired into both
+  `SentimentPipeline.run` and `DatasetBuilder.build_example`.
 - Survivorship bias — awareness only for a single hand-picked stock, but
   matters if the universe expands.
 
@@ -221,7 +246,11 @@ shared SQLite database instead of separate JSON files.
   search's live mutation is visible across every module.
 - **`database.py`** — shared SQLite connection (cached per path) and schema
   for `articles`, `sentiment_scores`, `price_bars`, `training_examples`, and
-  `fetched_article_windows`.
+  `fetched_article_windows`. `training_examples`' primary key includes
+  `model_id` (migrated in-place via `_migrate_training_examples_model_id`,
+  backfilling pre-existing rows as `ProsusAI/finbert`) so a second sentiment
+  model's assembled feature rows can coexist with the first's instead of
+  silently overwriting them on rebuild.
 - **`prices.py`** — price-label side of the pipeline via yfinance;
   `get_price_label`, `get_price_momentum_signal`, `get_trading_days`,
   `warm_price_cache`. Stores individual `price_bars` rows instead of JSON
@@ -238,11 +267,20 @@ shared SQLite database instead of separate JSON files.
   coverage ledger) and `SentimentCache` (scores keyed by `(article_id,
   model_id)`, so scoring with a different/fine-tuned model never silently
   collides with an old model's cached score).
+- **`dedup.py`** — `dedupe_articles`: collapses syndicated copies of the same
+  story (same publish date + normalized title, first-seen wins) before
+  scoring/aggregation. Deliberately simple exact-match keying, not fuzzy
+  matching.
 - **`news_client.py`** — `PolygonNewsClient` (Stage A); live fetches follow
   Polygon's `next_url` pagination cursor instead of reading only the first
   page of results.
-- **`sentiment_scorer.py`** — `FinBertScorer` (Stage B), carries its own
-  `model_id` and passes it through to `SentimentCache`.
+- **`sentiment_scorer.py`** — `FinBertScorer` (Stage B). Takes a `model_name`
+  (defaults to `ProsusAI/finbert`) so any checkpoint -- including the
+  fine-tuned one below -- can share this code path; reads the model's own
+  `config.id2label` rather than assuming a fixed label order, since a
+  hardcoded `["positive", "negative", "neutral"]` list only happened to work
+  for the original checkpoint. Carries its own `model_id` and passes it
+  through to `SentimentCache`.
 - **`pipeline_stages.py`** — `SentimentAggregator` (Stage 2: `mean_sentiment`,
   `article_count`, `sentiment_dispersion`, `recency_weighted_sentiment`),
   `DirectionClassifier` (Stage 3, still the barebones zero-threshold rule --
@@ -261,9 +299,10 @@ shared SQLite database instead of separate JSON files.
   lookback/horizon values with the barebones model).
 - **`dataset.py`** — `DatasetBuilder` (Stage A→B→2 for one decision date,
   deliberately skipping Stage 3, paired with the *realized* price label
-  instead of a prediction) and `TrainingExampleStore` (persists/loads
-  `training_examples` rows, tagged by split via `resolve_split(decision_date)`
-  against `config.DATE_BLOCKS`).
+  instead of a prediction; examples carry `model_id` from `scorer.model_id`)
+  and `TrainingExampleStore` (persists/loads `training_examples` rows, tagged
+  by split via `resolve_split(decision_date)` against `config.DATE_BLOCKS`,
+  filterable by `model_id`).
 
 **Standalone scripts:**
 - **`migrate_json_to_db.py`** — one-off, idempotent backfill of the legacy
@@ -272,7 +311,9 @@ shared SQLite database instead of separate JSON files.
 - **`build_training_dataset.py`** — builds and saves one labeled
   `training_examples` row per trading day across the full locked date-block
   span; safe to run incrementally (dates without cached article coverage are
-  silently skipped, not errored).
+  silently skipped, not errored). Takes an optional `model_name` (CLI arg or
+  `main()` param) so the same script builds a second, independently-keyed set
+  of rows for a different sentiment model without touching the first's.
 - **`fetch_articles.py`** — manually fetch-and-cache one `(ticker, start,
   end)` window of articles, always live (`run_mode="single"`) — the only way
   article data enters the cache now (see below).
@@ -281,7 +322,33 @@ shared SQLite database instead of separate JSON files.
   task), compares against the baselines on identical validation dates via
   `BaselineEvaluator`, reports a confidence-bucketed accuracy breakdown
   (a descriptive calibration check, not a threshold-picking tool), and
-  persists fitted models via `joblib`.
+  persists fitted models via `joblib` (filename namespaced by `model_id`, so
+  two models' fitted classifiers don't overwrite each other). Takes an
+  optional `model_id` (CLI arg) to select which sentiment model's rows to
+  train/evaluate on.
+- **`extract_fnspid_corpus.py`** — streams FNSPID's news CSV (not checked
+  into this repo -- multi-GB, downloaded separately), filters to Big Seven
+  tech tickers (including `FB` alongside `META`, since this dataset's
+  ticker-tagged coverage predates Facebook's 2022 rebrand), and writes a
+  plain-text corpus for MLM pretraining. Text only -- FNSPID's own
+  (ChatGPT-derived) sentiment labels are never read.
+- **`pretrain_finbert_mlm.py`** — continues masked-language-model pretraining
+  of `ProsusAI/finbert`'s backbone on that corpus, producing a domain-adapted
+  checkpoint (`models/finbert-domain-adapted`) with no usable classification
+  head yet (re-initialized from scratch, since the published checkpoint only
+  ships classifier-head weights).
+- **`build_finetune_dataset.py`** — builds the combined, human-labeled Stage
+  1 fine-tuning dataset: Financial PhraseBank (all-agreement subset) +
+  SEntFiN (single-entity headlines only), deduped, split 70/15/15 stratified
+  by (source, label) with a locked random seed. Writes
+  `sentiment_finetune_{train,validation,test}.jsonl`.
+- **`finetune_finbert_sentiment.py`** — fine-tunes a fresh 3-way
+  classification head on `models/finbert-domain-adapted` using that dataset;
+  validation drives checkpoint selection, test is evaluated exactly once at
+  the end. Saves to `models/finbert-finetuned-sentiment`.
+- **`evaluate_pretrained_finbert.py`** — evaluates the original, untouched
+  `ProsusAI/finbert` on the same `sentiment_finetune_test.jsonl` split, for an
+  apples-to-apples comparison against the fine-tuned model.
 
 **`test_main.py`** — unit tests for the above, including SQLite-backed cache
 fixtures, a pagination/cursor test, and a regression test for the
@@ -377,22 +444,105 @@ fetch-coverage bug described below.
   reported as-is, not chased by further tuning against the same validation
   number.
 
+### Implemented in the Stage 1 fine-tuning session
+
+- **Article deduplication** (`pipeline/dedup.py`, see Phase 4 above) --
+  collapses same (publish date, normalized title) syndicated copies before
+  scoring, wired into both `SentimentPipeline.run` and
+  `DatasetBuilder.build_example`. Verified with dedicated unit tests;
+  rebuilding `training_examples` afterward showed the effect was small (this
+  particular AAPL corpus apparently had little duplicate pollution), and
+  baseline numbers (which don't depend on features) were unchanged, confirming
+  the dataset wasn't corrupted by the change.
+- **FinMarBa investigated and rejected as a Stage 1 label source.** Its
+  sentiment labels are derived from the stock's price move following the
+  headline (up→positive, down→negative), not human judgment -- confirmed by
+  reading the paper directly. Using it would have made Stage 1 into another
+  market-reaction model, collapsing the independence from Stage 3 that this
+  project's two-stage design exists to preserve. Not leakage in the strict
+  row-overlap sense (different tickers/dates), but a validity problem: it
+  would have reframed the whole project's research question.
+- **FNSPID chosen instead, but only as unlabeled text.** Extracted a
+  Big-Seven-tech-ticker subset (`extract_fnspid_corpus.py`) from FNSPID's
+  15.5M-row news CSV -- 57,701 matching rows after adding `FB` as an alias for
+  `META` (its ticker-tagged coverage predates the 2022 rebrand; verified `FB`
+  had 433 rows where `META` had 0). FNSPID's own labels (ChatGPT-derived) were
+  never read, for the same reason FinMarBa's were rejected.
+- **Domain-adaptive MLM pretraining** (`pretrain_finbert_mlm.py`): continued
+  masked-language-model training of `ProsusAI/finbert`'s backbone on that
+  corpus, 2 epochs, ~66 minutes on Apple Silicon (MPS). Output
+  (`models/finbert-domain-adapted`) is a backbone only -- no usable
+  classification head.
+- **Combined, human-labeled fine-tuning dataset** (`build_finetune_dataset.py`):
+  Financial PhraseBank (all-agreement subset, 2,264 sentences) + SEntFiN
+  (single-entity headlines only -- 7,906 of 10,753, excluding the ~2,847 that
+  tag multiple entities with potentially conflicting sentiment, since there's
+  no single well-defined whole-text label for those). Pooled, deduped
+  (57 exact-duplicate rows dropped), then split 70/15/15 stratified by
+  (source, label) with a locked seed (42) -- 10,113 examples total.
+- **Supervised fine-tune** (`finetune_finbert_sentiment.py`): fresh
+  classification head on the domain-adapted backbone, 4 epochs, validation
+  drove checkpoint selection, test evaluated once at the end. Result:
+  **90.57%/90.61%** (accuracy/macro-F1) on validation, **90.05%/90.06%** on
+  test -- test tracking validation closely is itself a good sign (no
+  overfitting via checkpoint selection). Saved to
+  `models/finbert-finetuned-sentiment`.
+- **Baseline comparison** (`evaluate_pretrained_finbert.py`): the original,
+  untouched `ProsusAI/finbert` scores **77.85%/77.80%** on the identical test
+  set -- confirmed apples-to-apples via each model's own `config.id2label`
+  rather than an assumed label order. Caveat noted at the time: part of this
+  ~12-point gap is expected almost by construction, since the original model
+  never saw SEntFiN-style headlines during its own training, so this
+  shouldn't be read as "12 points better at sentiment in general."
+- **Wired the fine-tuned model into the pipeline for a real Stage 3 test.**
+  This required two correctness fixes, not just a config change:
+  - `FinBertScorer` took a hardcoded `model_name` and a hardcoded label
+    order that only happened to match `ProsusAI/finbert`. Both are now
+    parameterized/read dynamically (see `sentiment_scorer.py` above) --
+    a latent bug that would have silently mis-mapped scores for any
+    differently-ordered checkpoint.
+  - `training_examples` had no `model_id` in its primary key (unlike
+    `sentiment_scores`, which already had this from earlier design work) --
+    rebuilding with a second model would have silently overwritten the
+    first model's assembled feature rows. Fixed with an in-place schema
+    migration (`database.py`), tested against a simulated legacy database,
+    and run against the real `pipeline.db` after taking a manual backup
+    (`pipeline.db.bak-pre-model-id-migration`).
+- **Result: rebuilt `training_examples` under the fine-tuned model's
+  `model_id` (502/502, same coverage as the original) and re-ran
+  `train_classifiers.py` for both models side by side on identical
+  validation dates:**
+
+  | Classifier | Original FinBERT | Fine-tuned FinBERT |
+  |---|---|---|
+  | logistic_regression | 53.66% | 51.83% |
+  | xgboost | 50.61% | 46.34% |
+  | always_up baseline | 54.27% | 54.27% (same dates) |
+
+  **Honest interpretation:** the fine-tuned model does not improve Stage 3 --
+  if anything both classifiers do slightly worse with it, though a ~2-point
+  swing on 164 validation rows is within noise and shouldn't be read as
+  proof the fine-tuned model is *worse*. The more informative takeaway is
+  what *didn't* move: a substantially more accurate general-purpose sentiment
+  classifier (+12 points on its own test set) produced no corresponding
+  improvement on AAPL price-direction prediction. That points toward the
+  bottleneck not being FinBERT's sentiment-scoring accuracy at all, and
+  toward the more fundamental open question of whether 2-day news sentiment
+  (however precisely scored) is strongly predictive of AAPL's next-session
+  direction in the first place.
+
 **Not yet implemented:**
 - `GridSearchRunner` properly scoped to the validation block with genuine
   rolling walk-forward folds (see above) -- the current lookback/horizon lock
   came from a manually-configured sweep, not something the tool enforces.
-- Deduplication of syndicated articles.
-- A classifier that actually beats the baselines -- the trained models exist
-  but don't yet clear "always predict up" (see above). `DirectionClassifier`
-  (the *live* pipeline's Stage 3) is still the original barebones
-  zero-threshold rule; the trained models aren't wired into
+- A classifier that actually beats the baselines -- neither the original nor
+  the fine-tuned-model feature sets clear "always predict up" yet (see
+  above). `DirectionClassifier` (the *live* pipeline's Stage 3) is still the
+  original barebones zero-threshold rule; nothing trained is wired into
   `SentimentPipeline` and shouldn't be until one earns that.
-- Stage 1 (sentiment model) training -- fine-tuning FinBERT itself, as
-  opposed to training Stage 3 on top of its output. Blocked on sourcing real
-  sentiment labels (a hand-labeled sample or a public dataset like Financial
-  PhraseBank) -- not yet decided. Must not use price direction as a proxy
-  label; that would collapse the two-stage architecture's independence and
-  reintroduce leakage one layer removed from where it's easy to notice.
+- Understanding *why* a materially better sentiment classifier didn't help
+  Stage 3 -- the leading open question after this session's result (see
+  above), not yet investigated.
 
 ---
 
@@ -438,10 +588,16 @@ fetch-coverage bug described below.
    the baselines it would need to clear first.**
 
 **Open, undecided next direction** (no single "right" next step chosen yet):
-fetch even more article history to get past the current small-sample noise
-floor, cautiously expand the feature set further (validation-block only, to
-avoid overfitting it), or begin Stage 1 (sentiment model) training once a
-label-sourcing approach is chosen.
+Stage 1 (sentiment model) fine-tuning has now been tried and, while it
+produced a genuinely better general-purpose sentiment classifier, did not
+improve Stage 3's price-direction accuracy (Section 7) -- so it's crossed off
+as "the" answer, though the fine-tuned model remains available for further
+experiments. Remaining options: fetch even more article history to get past
+the current small-sample noise floor, cautiously expand the feature set
+further (validation-block only, to avoid overfitting it), or investigate
+directly *why* better sentiment scoring didn't translate to better Stage 3
+accuracy -- e.g. checking whether the aggregation step (Stage 2) is where
+signal is actually being lost, independent of Stage 1's quality.
 
 ---
 

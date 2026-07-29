@@ -20,15 +20,17 @@ class FinBertScorer:
     stale score from a different model -- see SentimentCache.
     """
 
-    def __init__(self, cache_path=config.CACHE_PATH):
-        print("Loading FinBERT (first run downloads the model, ~400MB)...")
-        model_name = "ProsusAI/finbert"
+    def __init__(self, model_name="ProsusAI/finbert", cache_path=config.CACHE_PATH):
+        print(f"Loading {model_name} (first run downloads the model)...")
         self.model_id = model_name
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         self.model = AutoModelForSequenceClassification.from_pretrained(model_name)
         self.model.eval()
-        # FinBERT's label order for ProsusAI/finbert:
-        self.labels = ["positive", "negative", "neutral"]
+        # Read the model's own id2label rather than assume an order -- a
+        # fixed ["positive", "negative", "neutral"] list only happened to
+        # work for ProsusAI/finbert; it broke the moment a second checkpoint
+        # (e.g. models/finbert-finetuned-sentiment) needed to share this code.
+        self.labels = [self.model.config.id2label[i].lower() for i in range(len(self.model.config.id2label))]
 
         self.cache = SentimentCache(cache_path)
 

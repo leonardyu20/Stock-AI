@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -149,7 +150,8 @@ class ComparePredictionToActualTests(unittest.TestCase):
 
             with patch("pipeline.sentiment_scorer.AutoTokenizer") as tokenizer_cls, patch("pipeline.sentiment_scorer.AutoModelForSequenceClassification") as model_cls:
                 tokenizer_cls.from_pretrained.return_value = object()
-                model_cls.from_pretrained.return_value = type("Model", (), {"eval": lambda self: None})()
+                fake_config = type("Config", (), {"id2label": {0: "positive", 1: "negative", 2: "neutral"}})()
+                model_cls.from_pretrained.return_value = type("Model", (), {"eval": lambda self: None, "config": fake_config})()
 
                 article = {"id": "article-1", "title": "Great news", "description": "Everything looks positive"}
 
@@ -312,6 +314,7 @@ class ComparePredictionToActualTests(unittest.TestCase):
         self.assertEqual(example["decision_date"], "2026-06-03")
         self.assertEqual(example["lookback_days"], 3)
         self.assertEqual(example["horizon_days"], 1)
+        self.assertEqual(example["model_id"], "fake-model")
         self.assertEqual(example["features"]["mean_sentiment"], 0.5)
         self.assertEqual(example["label"], "up")
         self.assertEqual(example["actual_return"], 0.01)
@@ -387,6 +390,71 @@ class ComparePredictionToActualTests(unittest.TestCase):
             self.assertEqual(len(loaded), 1)
             self.assertEqual(loaded[0]["label"], "down")
             self.assertEqual(loaded[0]["actual_return"], -0.02)
+
+    def test_training_example_store_keeps_different_models_separate(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "dataset.db")
+            store = TrainingExampleStore(db_path)
+            base_example = {
+                "ticker": "NVDA",
+                "decision_date": "2023-05-01",
+                "lookback_days": 3,
+                "horizon_days": 1,
+                "features": {"mean_sentiment": 0.2, "article_count": 4},
+                "label": "up",
+                "actual_return": 0.01,
+            }
+            # Same ticker/date/lookback/horizon, two different sentiment
+            # models -- must not collide, since model_id is part of the key.
+            store.save({**base_example, "model_id": "ProsusAI/finbert"})
+            store.save({**base_example, "model_id": "models/finbert-finetuned-sentiment", "label": "down", "actual_return": -0.02})
+
+            all_rows = store.load(ticker="NVDA")
+            original_only = store.load(ticker="NVDA", model_id="ProsusAI/finbert")
+            finetuned_only = store.load(ticker="NVDA", model_id="models/finbert-finetuned-sentiment")
+
+            self.assertEqual(len(all_rows), 2)
+            self.assertEqual(len(original_only), 1)
+            self.assertEqual(original_only[0]["label"], "up")
+            self.assertEqual(len(finetuned_only), 1)
+            self.assertEqual(finetuned_only[0]["label"], "down")
+
+    def test_training_examples_migration_backfills_model_id_from_old_schema(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "legacy.db")
+
+            # Simulate a database created before model_id existed in
+            # training_examples' primary key.
+            legacy_conn = sqlite3.connect(db_path)
+            legacy_conn.execute(
+                """
+                CREATE TABLE training_examples (
+                    ticker TEXT NOT NULL,
+                    decision_date TEXT NOT NULL,
+                    lookback_days INTEGER NOT NULL,
+                    horizon_days INTEGER NOT NULL,
+                    split TEXT,
+                    features TEXT NOT NULL,
+                    label TEXT NOT NULL,
+                    actual_return REAL,
+                    PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days)
+                )
+                """
+            )
+            legacy_conn.execute(
+                "INSERT INTO training_examples VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("AAPL", "2023-05-01", 2, 1, "train", '{"mean_sentiment": 0.1}', "up", 0.01),
+            )
+            legacy_conn.commit()
+            legacy_conn.close()
+
+            conn = database.connect(db_path)
+            rows = conn.execute("SELECT * FROM training_examples").fetchall()
+
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["model_id"], "ProsusAI/finbert")
+            self.assertEqual(rows[0]["ticker"], "AAPL")
+            self.assertEqual(rows[0]["label"], "up")
 
     def test_article_cache_treats_uncovered_window_as_unfetched_even_with_other_data_cached(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -523,8 +591,9 @@ class _FakeNewsClient:
 
 
 class _FakeScorer:
-    def __init__(self, scores_by_id):
+    def __init__(self, scores_by_id, model_id="fake-model"):
         self.scores_by_id = scores_by_id
+        self.model_id = model_id
 
     def score_all(self, articles):
         return [{**a, "sentiment": self.scores_by_id.get(a["id"])} for a in articles]

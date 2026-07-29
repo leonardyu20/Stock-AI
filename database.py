@@ -80,12 +80,51 @@ def _init_schema(conn):
             decision_date TEXT NOT NULL,
             lookback_days INTEGER NOT NULL,
             horizon_days INTEGER NOT NULL,
+            model_id TEXT NOT NULL DEFAULT 'ProsusAI/finbert',
             split TEXT,
             features TEXT NOT NULL,
             label TEXT NOT NULL,
             actual_return REAL,
-            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days)
+            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days, model_id)
         );
+        """
+    )
+    conn.commit()
+    _migrate_training_examples_model_id(conn)
+
+
+def _migrate_training_examples_model_id(conn):
+    """One-time migration for databases created before model_id was part of
+    training_examples' primary key. Without model_id in the key, building a
+    second sentiment model's examples (same ticker/date/lookback/horizon)
+    would silently overwrite the first model's rows -- the same problem
+    model_id already solves for sentiment_scores. Existing rows all came from
+    the original ProsusAI/finbert scorer, so they're backfilled with that id.
+    """
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(training_examples)").fetchall()]
+    if "model_id" in columns:
+        return
+
+    conn.executescript(
+        """
+        ALTER TABLE training_examples RENAME TO training_examples_pre_model_id;
+        CREATE TABLE training_examples (
+            ticker TEXT NOT NULL,
+            decision_date TEXT NOT NULL,
+            lookback_days INTEGER NOT NULL,
+            horizon_days INTEGER NOT NULL,
+            model_id TEXT NOT NULL DEFAULT 'ProsusAI/finbert',
+            split TEXT,
+            features TEXT NOT NULL,
+            label TEXT NOT NULL,
+            actual_return REAL,
+            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days, model_id)
+        );
+        INSERT INTO training_examples
+            (ticker, decision_date, lookback_days, horizon_days, model_id, split, features, label, actual_return)
+        SELECT ticker, decision_date, lookback_days, horizon_days, 'ProsusAI/finbert', split, features, label, actual_return
+        FROM training_examples_pre_model_id;
+        DROP TABLE training_examples_pre_model_id;
         """
     )
     conn.commit()
