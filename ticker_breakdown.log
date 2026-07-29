@@ -1,0 +1,2 @@
+rows scanned: 15549299
+Counter({'NVDA': 11862, 'TSLA': 10587, 'GOOG': 9930, 'AAPL': 9338, 'MSFT': 8737, 'AMZN': 5060, 'GOOGL': 1754})

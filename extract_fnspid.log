@@ -1,0 +1,18 @@
+  ...100000 rows scanned, 8865 matched so far
+  ...1100000 rows scanned, 13647 matched so far
+  ...2100000 rows scanned, 39826 matched so far
+  ...3100000 rows scanned, 52415 matched so far
+  ...4100000 rows scanned, 57436 matched so far
+  ...5100000 rows scanned, 57468 matched so far
+  ...6100000 rows scanned, 57701 matched so far
+  ...7100000 rows scanned, 57701 matched so far
+  ...8100000 rows scanned, 57701 matched so far
+  ...9100000 rows scanned, 57701 matched so far
+  ...10100000 rows scanned, 57701 matched so far
+  ...11100000 rows scanned, 57701 matched so far
+  ...12100000 rows scanned, 57701 matched so far
+  ...13100000 rows scanned, 57701 matched so far
+  ...14100000 rows scanned, 57701 matched so far
+  ...15100000 rows scanned, 57701 matched so far
+
+Done: 57701 matching rows written to fnspid_corpus.txt (15549299 total rows scanned).
