@@ -42,7 +42,7 @@ class DatasetBuilder:
         articles = self.news_client.fetch(ticker, news_window_start, decision_date)
         scored = self.scorer.score_all(articles)
 
-        features = self.aggregator.aggregate(scored)
+        features = self.aggregator.aggregate(scored, decision_date)
         if features is None:
             return None
 

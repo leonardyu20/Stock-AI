@@ -58,7 +58,7 @@ class SentimentPipeline:
         if skipped:
             print(f"\n  ({skipped} articles skipped -- missing ID or empty text)")
 
-        features = self.aggregator.aggregate(scored)
+        features = self.aggregator.aggregate(scored, window_end)
         if features is None:
             return None
 

@@ -1,17 +1,16 @@
 """
-Fit and evaluate LogisticRegression and XGBoost on the two barebones features
-(mean_sentiment, article_count) SentimentAggregator currently produces, using
-the locked lookback/horizon window (config.LOOKBACK_DAYS,
-config.PREDICTION_HORIZON_DAYS).
+Fit and evaluate LogisticRegression and XGBoost on SentimentAggregator's
+feature vector (mean_sentiment, article_count, sentiment_dispersion,
+recency_weighted_sentiment), using the locked lookback/horizon window
+(config.LOOKBACK_DAYS, config.PREDICTION_HORIZON_DAYS).
 
-This is deliberately a pipeline-correctness check, not the real modeling
-attempt -- with only two features, neither model can do much beyond what the
-barebones threshold rule already does. It validates that loading
-training_examples, fitting a model, wrapping it behind TrainedClassifier, and
-evaluating against the baselines all work correctly, on the simplest possible
-input, before SentimentAggregator grows recency-weighted mean, dispersion, and
-volume features (project_summary.md Section 8, step 8). This script stays the
-same when that happens -- only the feature matrix grows.
+The first run of this script (mean_sentiment + article_count only) was a
+pipeline-correctness check: it validated that loading training_examples,
+fitting a model, wrapping it behind TrainedClassifier, and evaluating against
+the baselines all worked correctly, before adding real features. Dispersion
+and recency-weighted mean are the first two engineered features (project_
+summary.md Section 8, step 8) -- this script doesn't need to change as the
+feature set grows, only FEATURE_KEYS and training_examples' contents do.
 
 "flat"-labeled rows (within the locked deadband) are dropped from training and
 evaluation, per the project's stated intent for the deadband: "dropped/
@@ -34,7 +33,7 @@ from pipeline.dataset import TrainingExampleStore
 from pipeline.evaluation import PredictionEvaluator
 from pipeline.pipeline_stages import TrainedClassifier
 
-FEATURE_KEYS = ["mean_sentiment", "article_count"]
+FEATURE_KEYS = ["article_count", "sentiment_dispersion", "recency_weighted_sentiment"]
 LABEL_TO_INT = {"up": 1, "down": 0}
 
 
