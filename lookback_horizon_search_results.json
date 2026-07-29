@@ -1,0 +1,722 @@
+[
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 1,
+    "mean_delta_over_always_up": 0.00943775100401607,
+    "min_delta_over_always_up": -0.03614457831325302,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 35,
+        "total": 84,
+        "success_rate": 0.4166666666666667,
+        "always_up_rate": 0.4523809523809524,
+        "delta_over_always_up": -0.0357142857142857
+      },
+      {
+        "fold_size": 84,
+        "successes": 33,
+        "total": 84,
+        "success_rate": 0.39285714285714285,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.059523809523809534
+      },
+      {
+        "fold_size": 83,
+        "successes": 30,
+        "total": 83,
+        "success_rate": 0.3614457831325301,
+        "always_up_rate": 0.3614457831325301,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 84,
+        "successes": 34,
+        "total": 84,
+        "success_rate": 0.40476190476190477,
+        "always_up_rate": 0.34523809523809523,
+        "delta_over_always_up": 0.059523809523809534
+      },
+      {
+        "fold_size": 83,
+        "successes": 33,
+        "total": 83,
+        "success_rate": 0.39759036144578314,
+        "always_up_rate": 0.43373493975903615,
+        "delta_over_always_up": -0.03614457831325302
+      }
+    ]
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 1,
+    "mean_delta_over_always_up": -0.012048192771084343,
+    "min_delta_over_always_up": -0.03614457831325302,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 36,
+        "total": 84,
+        "success_rate": 0.42857142857142855,
+        "always_up_rate": 0.4523809523809524,
+        "delta_over_always_up": -0.023809523809523836
+      },
+      {
+        "fold_size": 84,
+        "successes": 29,
+        "total": 84,
+        "success_rate": 0.34523809523809523,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.011904761904761918
+      },
+      {
+        "fold_size": 83,
+        "successes": 28,
+        "total": 83,
+        "success_rate": 0.3373493975903614,
+        "always_up_rate": 0.3614457831325301,
+        "delta_over_always_up": -0.024096385542168697
+      },
+      {
+        "fold_size": 84,
+        "successes": 30,
+        "total": 84,
+        "success_rate": 0.35714285714285715,
+        "always_up_rate": 0.34523809523809523,
+        "delta_over_always_up": 0.011904761904761918
+      },
+      {
+        "fold_size": 83,
+        "successes": 33,
+        "total": 83,
+        "success_rate": 0.39759036144578314,
+        "always_up_rate": 0.43373493975903615,
+        "delta_over_always_up": -0.03614457831325302
+      }
+    ]
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 1,
+    "mean_delta_over_always_up": -0.021543316121629373,
+    "min_delta_over_always_up": -0.047619047619047616,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 34,
+        "total": 84,
+        "success_rate": 0.40476190476190477,
+        "always_up_rate": 0.4523809523809524,
+        "delta_over_always_up": -0.047619047619047616
+      },
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 83,
+        "successes": 27,
+        "total": 83,
+        "success_rate": 0.3253012048192771,
+        "always_up_rate": 0.3614457831325301,
+        "delta_over_always_up": -0.03614457831325302
+      },
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.34523809523809523,
+        "delta_over_always_up": -0.011904761904761918
+      },
+      {
+        "fold_size": 83,
+        "successes": 35,
+        "total": 83,
+        "success_rate": 0.42168674698795183,
+        "always_up_rate": 0.43373493975903615,
+        "delta_over_always_up": -0.01204819277108432
+      }
+    ]
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 1,
+    "mean_delta_over_always_up": -0.019219736087205962,
+    "min_delta_over_always_up": -0.04819277108433734,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 34,
+        "total": 84,
+        "success_rate": 0.40476190476190477,
+        "always_up_rate": 0.4523809523809524,
+        "delta_over_always_up": -0.047619047619047616
+      },
+      {
+        "fold_size": 84,
+        "successes": 30,
+        "total": 84,
+        "success_rate": 0.35714285714285715,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.023809523809523836
+      },
+      {
+        "fold_size": 83,
+        "successes": 28,
+        "total": 83,
+        "success_rate": 0.3373493975903614,
+        "always_up_rate": 0.3614457831325301,
+        "delta_over_always_up": -0.024096385542168697
+      },
+      {
+        "fold_size": 84,
+        "successes": 29,
+        "total": 84,
+        "success_rate": 0.34523809523809523,
+        "always_up_rate": 0.34523809523809523,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 83,
+        "successes": 32,
+        "total": 83,
+        "success_rate": 0.3855421686746988,
+        "always_up_rate": 0.43373493975903615,
+        "delta_over_always_up": -0.04819277108433734
+      }
+    ]
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 2,
+    "mean_delta_over_always_up": -0.01681009753298911,
+    "min_delta_over_always_up": -0.059523809523809534,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 37,
+        "total": 84,
+        "success_rate": 0.44047619047619047,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.059523809523809534
+      },
+      {
+        "fold_size": 84,
+        "successes": 45,
+        "total": 84,
+        "success_rate": 0.5357142857142857,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": 0.0357142857142857
+      },
+      {
+        "fold_size": 83,
+        "successes": 31,
+        "total": 83,
+        "success_rate": 0.37349397590361444,
+        "always_up_rate": 0.39759036144578314,
+        "delta_over_always_up": -0.024096385542168697
+      },
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 83,
+        "successes": 42,
+        "total": 83,
+        "success_rate": 0.5060240963855421,
+        "always_up_rate": 0.5421686746987951,
+        "delta_over_always_up": -0.03614457831325302
+      }
+    ]
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 2,
+    "mean_delta_over_always_up": -0.04784853700516352,
+    "min_delta_over_always_up": -0.10714285714285715,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 33,
+        "total": 84,
+        "success_rate": 0.39285714285714285,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.10714285714285715
+      },
+      {
+        "fold_size": 84,
+        "successes": 41,
+        "total": 84,
+        "success_rate": 0.4880952380952381,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.011904761904761918
+      },
+      {
+        "fold_size": 83,
+        "successes": 28,
+        "total": 83,
+        "success_rate": 0.3373493975903614,
+        "always_up_rate": 0.39759036144578314,
+        "delta_over_always_up": -0.060240963855421714
+      },
+      {
+        "fold_size": 84,
+        "successes": 26,
+        "total": 84,
+        "success_rate": 0.30952380952380953,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": -0.02380952380952378
+      },
+      {
+        "fold_size": 83,
+        "successes": 42,
+        "total": 83,
+        "success_rate": 0.5060240963855421,
+        "always_up_rate": 0.5421686746987951,
+        "delta_over_always_up": -0.03614457831325302
+      }
+    ]
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 1,
+    "mean_delta_over_always_up": -0.031095811818703377,
+    "min_delta_over_always_up": -0.11904761904761907,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.4523809523809524,
+        "delta_over_always_up": -0.11904761904761907
+      },
+      {
+        "fold_size": 84,
+        "successes": 30,
+        "total": 84,
+        "success_rate": 0.35714285714285715,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.023809523809523836
+      },
+      {
+        "fold_size": 83,
+        "successes": 26,
+        "total": 83,
+        "success_rate": 0.3132530120481928,
+        "always_up_rate": 0.3614457831325301,
+        "delta_over_always_up": -0.04819277108433734
+      },
+      {
+        "fold_size": 84,
+        "successes": 29,
+        "total": 84,
+        "success_rate": 0.34523809523809523,
+        "always_up_rate": 0.34523809523809523,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 83,
+        "successes": 35,
+        "total": 83,
+        "success_rate": 0.42168674698795183,
+        "always_up_rate": 0.43373493975903615,
+        "delta_over_always_up": -0.01204819277108432
+      }
+    ]
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 2,
+    "mean_delta_over_always_up": -0.05975329890992541,
+    "min_delta_over_always_up": -0.13095238095238093,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 31,
+        "total": 84,
+        "success_rate": 0.36904761904761907,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.13095238095238093
+      },
+      {
+        "fold_size": 84,
+        "successes": 40,
+        "total": 84,
+        "success_rate": 0.47619047619047616,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.023809523809523836
+      },
+      {
+        "fold_size": 83,
+        "successes": 29,
+        "total": 83,
+        "success_rate": 0.3493975903614458,
+        "always_up_rate": 0.39759036144578314,
+        "delta_over_always_up": -0.04819277108433734
+      },
+      {
+        "fold_size": 84,
+        "successes": 24,
+        "total": 84,
+        "success_rate": 0.2857142857142857,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": -0.047619047619047616
+      },
+      {
+        "fold_size": 83,
+        "successes": 41,
+        "total": 83,
+        "success_rate": 0.4939759036144578,
+        "always_up_rate": 0.5421686746987951,
+        "delta_over_always_up": -0.04819277108433734
+      }
+    ]
+  },
+  {
+    "lookback_days": 1,
+    "prediction_horizon_days": 3,
+    "mean_delta_over_always_up": -0.05246701090074586,
+    "min_delta_over_always_up": -0.15476190476190477,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 37,
+        "total": 84,
+        "success_rate": 0.44047619047619047,
+        "always_up_rate": 0.5952380952380952,
+        "delta_over_always_up": -0.15476190476190477
+      },
+      {
+        "fold_size": 84,
+        "successes": 43,
+        "total": 84,
+        "success_rate": 0.5119047619047619,
+        "always_up_rate": 0.5476190476190477,
+        "delta_over_always_up": -0.03571428571428581
+      },
+      {
+        "fold_size": 83,
+        "successes": 34,
+        "total": 83,
+        "success_rate": 0.40963855421686746,
+        "always_up_rate": 0.40963855421686746,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 84,
+        "successes": 27,
+        "total": 84,
+        "success_rate": 0.32142857142857145,
+        "always_up_rate": 0.35714285714285715,
+        "delta_over_always_up": -0.0357142857142857
+      },
+      {
+        "fold_size": 83,
+        "successes": 44,
+        "total": 83,
+        "success_rate": 0.5301204819277109,
+        "always_up_rate": 0.5662650602409639,
+        "delta_over_always_up": -0.03614457831325302
+      }
+    ]
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 2,
+    "mean_delta_over_always_up": -0.0525530694205393,
+    "min_delta_over_always_up": -0.16666666666666669,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.16666666666666669
+      },
+      {
+        "fold_size": 84,
+        "successes": 43,
+        "total": 84,
+        "success_rate": 0.5119047619047619,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": 0.011904761904761862
+      },
+      {
+        "fold_size": 83,
+        "successes": 29,
+        "total": 83,
+        "success_rate": 0.3493975903614458,
+        "always_up_rate": 0.39759036144578314,
+        "delta_over_always_up": -0.04819277108433734
+      },
+      {
+        "fold_size": 84,
+        "successes": 25,
+        "total": 84,
+        "success_rate": 0.2976190476190476,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": -0.0357142857142857
+      },
+      {
+        "fold_size": 83,
+        "successes": 43,
+        "total": 83,
+        "success_rate": 0.5180722891566265,
+        "always_up_rate": 0.5421686746987951,
+        "delta_over_always_up": -0.02409638554216864
+      }
+    ]
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 2,
+    "mean_delta_over_always_up": -0.047819850831899005,
+    "min_delta_over_always_up": -0.2142857142857143,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 24,
+        "total": 84,
+        "success_rate": 0.2857142857142857,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": -0.2142857142857143
+      },
+      {
+        "fold_size": 84,
+        "successes": 46,
+        "total": 84,
+        "success_rate": 0.5476190476190477,
+        "always_up_rate": 0.5,
+        "delta_over_always_up": 0.04761904761904767
+      },
+      {
+        "fold_size": 83,
+        "successes": 27,
+        "total": 83,
+        "success_rate": 0.3253012048192771,
+        "always_up_rate": 0.39759036144578314,
+        "delta_over_always_up": -0.07228915662650603
+      },
+      {
+        "fold_size": 84,
+        "successes": 29,
+        "total": 84,
+        "success_rate": 0.34523809523809523,
+        "always_up_rate": 0.3333333333333333,
+        "delta_over_always_up": 0.011904761904761918
+      },
+      {
+        "fold_size": 83,
+        "successes": 44,
+        "total": 83,
+        "success_rate": 0.5301204819277109,
+        "always_up_rate": 0.5421686746987951,
+        "delta_over_always_up": -0.012048192771084265
+      }
+    ]
+  },
+  {
+    "lookback_days": 2,
+    "prediction_horizon_days": 3,
+    "mean_delta_over_always_up": -0.07636259323006314,
+    "min_delta_over_always_up": -0.2142857142857143,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 32,
+        "total": 84,
+        "success_rate": 0.38095238095238093,
+        "always_up_rate": 0.5952380952380952,
+        "delta_over_always_up": -0.2142857142857143
+      },
+      {
+        "fold_size": 84,
+        "successes": 40,
+        "total": 84,
+        "success_rate": 0.47619047619047616,
+        "always_up_rate": 0.5476190476190477,
+        "delta_over_always_up": -0.07142857142857151
+      },
+      {
+        "fold_size": 83,
+        "successes": 30,
+        "total": 83,
+        "success_rate": 0.3614457831325301,
+        "always_up_rate": 0.40963855421686746,
+        "delta_over_always_up": -0.04819277108433734
+      },
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.35714285714285715,
+        "delta_over_always_up": -0.023809523809523836
+      },
+      {
+        "fold_size": 83,
+        "successes": 45,
+        "total": 83,
+        "success_rate": 0.5421686746987951,
+        "always_up_rate": 0.5662650602409639,
+        "delta_over_always_up": -0.024096385542168752
+      }
+    ]
+  },
+  {
+    "lookback_days": 7,
+    "prediction_horizon_days": 3,
+    "mean_delta_over_always_up": -0.052581755593803806,
+    "min_delta_over_always_up": -0.22619047619047616,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 31,
+        "total": 84,
+        "success_rate": 0.36904761904761907,
+        "always_up_rate": 0.5952380952380952,
+        "delta_over_always_up": -0.22619047619047616
+      },
+      {
+        "fold_size": 84,
+        "successes": 50,
+        "total": 84,
+        "success_rate": 0.5952380952380952,
+        "always_up_rate": 0.5476190476190477,
+        "delta_over_always_up": 0.04761904761904756
+      },
+      {
+        "fold_size": 83,
+        "successes": 28,
+        "total": 83,
+        "success_rate": 0.3373493975903614,
+        "always_up_rate": 0.40963855421686746,
+        "delta_over_always_up": -0.07228915662650603
+      },
+      {
+        "fold_size": 84,
+        "successes": 30,
+        "total": 84,
+        "success_rate": 0.35714285714285715,
+        "always_up_rate": 0.35714285714285715,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 83,
+        "successes": 46,
+        "total": 83,
+        "success_rate": 0.5542168674698795,
+        "always_up_rate": 0.5662650602409639,
+        "delta_over_always_up": -0.012048192771084376
+      }
+    ]
+  },
+  {
+    "lookback_days": 5,
+    "prediction_horizon_days": 3,
+    "mean_delta_over_always_up": -0.06442914515203674,
+    "min_delta_over_always_up": -0.22619047619047616,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 31,
+        "total": 84,
+        "success_rate": 0.36904761904761907,
+        "always_up_rate": 0.5952380952380952,
+        "delta_over_always_up": -0.22619047619047616
+      },
+      {
+        "fold_size": 84,
+        "successes": 45,
+        "total": 84,
+        "success_rate": 0.5357142857142857,
+        "always_up_rate": 0.5476190476190477,
+        "delta_over_always_up": -0.011904761904761973
+      },
+      {
+        "fold_size": 83,
+        "successes": 30,
+        "total": 83,
+        "success_rate": 0.3614457831325301,
+        "always_up_rate": 0.40963855421686746,
+        "delta_over_always_up": -0.04819277108433734
+      },
+      {
+        "fold_size": 84,
+        "successes": 28,
+        "total": 84,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.35714285714285715,
+        "delta_over_always_up": -0.023809523809523836
+      },
+      {
+        "fold_size": 83,
+        "successes": 46,
+        "total": 83,
+        "success_rate": 0.5542168674698795,
+        "always_up_rate": 0.5662650602409639,
+        "delta_over_always_up": -0.012048192771084376
+      }
+    ]
+  },
+  {
+    "lookback_days": 3,
+    "prediction_horizon_days": 3,
+    "mean_delta_over_always_up": -0.08350545037292026,
+    "min_delta_over_always_up": -0.25,
+    "folds": [
+      {
+        "fold_size": 84,
+        "successes": 29,
+        "total": 84,
+        "success_rate": 0.34523809523809523,
+        "always_up_rate": 0.5952380952380952,
+        "delta_over_always_up": -0.25
+      },
+      {
+        "fold_size": 84,
+        "successes": 41,
+        "total": 84,
+        "success_rate": 0.4880952380952381,
+        "always_up_rate": 0.5476190476190477,
+        "delta_over_always_up": -0.05952380952380959
+      },
+      {
+        "fold_size": 83,
+        "successes": 31,
+        "total": 83,
+        "success_rate": 0.37349397590361444,
+        "always_up_rate": 0.40963855421686746,
+        "delta_over_always_up": -0.03614457831325302
+      },
+      {
+        "fold_size": 84,
+        "successes": 27,
+        "total": 84,
+        "success_rate": 0.32142857142857145,
+        "always_up_rate": 0.35714285714285715,
+        "delta_over_always_up": -0.0357142857142857
+      },
+      {
+        "fold_size": 83,
+        "successes": 44,
+        "total": 83,
+        "success_rate": 0.5301204819277109,
+        "always_up_rate": 0.5662650602409639,
+        "delta_over_always_up": -0.03614457831325302
+      }
+    ]
+  }
+]

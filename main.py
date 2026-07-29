@@ -167,12 +167,7 @@ def main(run_config=None, validation_dates=None):
     if run_config.run_grid_search:
         output_path = "grid_search_results.json"
         print(f"Running grid search over lookback and horizon values -> {output_path}")
-        GridSearchRunner(run_config.stock, decision_dates).run(
-            lookback_values=list(range(1, 8)),
-            horizon_values=list(range(1, 8)),
-            output_path=output_path,
-            run_mode=run_config.run_mode,
-        )
+        GridSearchRunner(run_config.stock, decision_dates).run(output_path=output_path)
         print(f"Grid search results written to {output_path}")
     else:
         print(

@@ -17,12 +17,15 @@ before. Each example is saved as soon as it's built, so an interrupted run
 doesn't lose already-processed dates.
 
 Run:
-    python build_training_dataset.py [model_name]
+    python build_training_dataset.py [model_name] [lookback_days] [horizon_days]
 
 model_name defaults to ProsusAI/finbert; pass e.g.
 models/finbert-finetuned-sentiment to build a second, independently-keyed set
 of examples using the fine-tuned classifier instead, for comparison via
-train_classifiers.py.
+train_classifiers.py. lookback_days/horizon_days default to
+config.LOOKBACK_DAYS/config.PREDICTION_HORIZON_DAYS (the locked window) --
+passing explicit values builds an independently-keyed set under a candidate
+window without silently changing the locked config default.
 """
 
 import sys
@@ -87,4 +90,6 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_name="ProsusA
 
 if __name__ == "__main__":
     model_name = sys.argv[1] if len(sys.argv) > 1 else "ProsusAI/finbert"
-    main(model_name=model_name)
+    lookback_days = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    horizon_days = int(sys.argv[3]) if len(sys.argv) > 3 else None
+    main(model_name=model_name, lookback_days=lookback_days, horizon_days=horizon_days)

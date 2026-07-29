@@ -20,12 +20,14 @@ Install once:
     pip install scikit-learn xgboost joblib
 
 Run:
-    python train_classifiers.py [model_id]
+    python train_classifiers.py [model_id] [lookback_days] [horizon_days]
 
 model_id selects which sentiment scorer's training_examples rows to train on
 (defaults to ProsusAI/finbert); pass models/finbert-finetuned-sentiment to
 evaluate the fine-tuned classifier's rows instead, once built via
-build_training_dataset.py.
+build_training_dataset.py. lookback_days/horizon_days default to the locked
+config values -- pass explicit values to evaluate a candidate window's rows
+(also built via build_training_dataset.py) without touching the config lock.
 """
 
 import re
@@ -144,7 +146,7 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/
         classifier = TrainedClassifier(model, FEATURE_KEYS)
         summary = _evaluate(classifier, validation_rows)
         print(f"  {name:20s}: {summary['success_rate']:.2%} ({summary['successes']}/{summary['total']})")
-        joblib.dump(model, f"{name}_{model_id_slug}.joblib")
+        joblib.dump(model, f"{name}_{model_id_slug}_lb{lookback_days}_hz{horizon_days}.joblib")
 
     print("\nBaseline results on the same validation dates:")
     baseline_evaluator = BaselineEvaluator()
@@ -168,4 +170,6 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/
 
 if __name__ == "__main__":
     model_id = sys.argv[1] if len(sys.argv) > 1 else "ProsusAI/finbert"
-    main(model_id=model_id)
+    lookback_days = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    horizon_days = int(sys.argv[3]) if len(sys.argv) > 3 else None
+    main(model_id=model_id, lookback_days=lookback_days, horizon_days=horizon_days)

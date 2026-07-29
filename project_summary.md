@@ -41,12 +41,41 @@ proxy-label trap already ruled out earlier in this project. FNSPID was used
 instead, but only as unlabeled text for MLM pretraining, never for its own
 (LLM-derived) sentiment labels.
 
-**Not yet done:** a `GridSearchRunner` sweep properly scoped to the validation
-block with genuine walk-forward folds; wiring any trained classifier into the
-live `SentimentPipeline`, which would be premature while nothing yet beats
-baselines; and figuring out why a more accurate sentiment classifier didn't
-translate into a better price-direction predictor (see Section 7's honest
-interpretation).
+**Stage 2 (aggregation) was investigated directly** to explain the Stage 1
+result above, and it's cleared as a suspect: the fine-tuned model's raw
+per-article scores genuinely differ from the original's (0.75 correlation,
+13.5% sign disagreement), and that difference survives aggregation into
+`training_examples`' feature vectors just fine (0.74-0.83 correlation, not
+collapsed toward 1.0). What the data instead shows is that the fine-tuned
+model has a **systematic positive bias** (aggregated `mean_sentiment` 0.22 vs.
+0.115 for the original -- a shift comparable in size to the entire cross-day
+variation), most likely inherited from the fine-tuning corpus's class balance
+(positive outnumbers negative in the combined training data). The likely real
+explanation: matching *human tone judgment* better (which is what both
+fine-tuning datasets measure) isn't the same as extracting more
+*price-relevant* signal -- neither FinBERT variant was ever trained to
+predict price relevance. See Section 7 for the full data.
+
+**`GridSearchRunner` has now been rewritten to use genuine sequential
+walk-forward folds** (5 folds across train+validation, test still untouched)
+with a locked, deliberately small grid (lookback ∈ {1,2,3,5,7}, horizon ∈
+{1,2,3}), ranked by delta over the always-up baseline rather than raw pooled
+accuracy (`search_lookback_horizon.py`). **Result: no combination in this
+grid robustly beats the baseline** -- every one underperforms in at least one
+fold. The closest candidate, lookback=1/horizon=1, was tried for real
+(rebuilt `training_examples`, retrained both classifiers): 52.44%/50.61%,
+essentially unchanged from the locked 2-day window's 53.66%/50.61%, both
+still below the 54.27% baseline. **Window choice is not the bottleneck
+either** -- the locked 2-day/1-session window was kept as-is, since the
+1-day candidate showed no real improvement to justify overturning it. See
+Section 7 for the full writeup.
+
+**Not yet done:** wiring any trained classifier into the live
+`SentimentPipeline`, which would be premature while nothing yet beats
+baselines; and the deeper open question after ruling out Stage 1 quality
+*and* window choice -- whether expanding beyond a single stock, or something
+more fundamental about the sentiment→price relationship at this timescale,
+is the real next lever (see Section 8).
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -111,8 +140,8 @@ Key modeling decisions already made and reasoned through:
 
 | Decision | Value | Notes |
 |---|---|---|
-| Data window (lookback) | **Locked: 2 calendar days** | Financial news decays fast; longer windows dilute more than they add. Chosen via a grid search over lookback/horizon values evaluated with the barebones mean+threshold model (not the final model). Interpreted as calendar days before T; wired as `config.LOOKBACK_DAYS`. |
-| Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Confirmed via the same grid search as the lookback window. Realized as `prices.py get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
+| Data window (lookback) | **Locked: 2 calendar days** | Financial news decays fast; longer windows dilute more than they add. Originally chosen via an ad hoc (non-walk-forward) sweep; **re-examined with a proper walk-forward `GridSearchRunner`** (Section 7) over a locked grid (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}) -- no combination robustly beat the always-up baseline across folds, and the closest candidate (1-day lookback) showed no real improvement when actually trained/evaluated. Kept at 2 days: not because it's proven best, but because the 1-day alternative wasn't proven better either. Interpreted as calendar days before T; wired as `config.LOOKBACK_DAYS`. |
+| Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Re-examined alongside the lookback window (see above); every tested horizon in {1,2,3} performed worse than horizon=1 on the stability criterion. Realized as `prices.py get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
 | Deadband | **Locked: 0.5%** | Moves smaller than this threshold are dropped/labeled "flat," not forced into up/down, or the model trains on noise. Wired as `config.DEADBAND`, the default for the `deadband` arg of `get_price_label`/`get_price_momentum_signal`. About 30% of rows land in "flat" at this threshold and are excluded from the binary up/down training task. |
 | Sentiment scoring text | Title + description (Polygon free/basic tier does not reliably provide full article body) | Deliberate simplification, not an oversight. Revisit if full-text access is added later. |
 | Base model for Stage 1 | FinBERT (`ProsusAI/finbert`) | Truncates at 512 tokens — irrelevant at title+description length, but note if full text is ever used. |
@@ -296,7 +325,10 @@ shared SQLite database instead of separate JSON files.
   `MomentumBaseline`, `BaselineEvaluator` (Section 5's three baselines).
 - **`orchestration.py`** — `SentimentPipeline` (Stage A→B→2→3 for one
   decision date), `BacktestRunner` (many dates), `GridSearchRunner` (sweeps
-  lookback/horizon values with the barebones model).
+  lookback/horizon values with the barebones model, using sequential
+  walk-forward folds and ranking by delta over the always-up baseline rather
+  than one pooled accuracy number -- see the fine-tuning-session writeup
+  below for why).
 - **`dataset.py`** — `DatasetBuilder` (Stage A→B→2 for one decision date,
   deliberately skipping Stage 3, paired with the *realized* price label
   instead of a prediction; examples carry `model_id` from `scorer.model_id`)
@@ -311,9 +343,10 @@ shared SQLite database instead of separate JSON files.
 - **`build_training_dataset.py`** — builds and saves one labeled
   `training_examples` row per trading day across the full locked date-block
   span; safe to run incrementally (dates without cached article coverage are
-  silently skipped, not errored). Takes an optional `model_name` (CLI arg or
-  `main()` param) so the same script builds a second, independently-keyed set
-  of rows for a different sentiment model without touching the first's.
+  silently skipped, not errored). Takes optional `model_name`, `lookback_days`,
+  `horizon_days` (CLI args or `main()` params) so the same script builds a
+  second, independently-keyed set of rows for a different sentiment model or
+  candidate window without touching any other combination's rows.
 - **`fetch_articles.py`** — manually fetch-and-cache one `(ticker, start,
   end)` window of articles, always live (`run_mode="single"`) — the only way
   article data enters the cache now (see below).
@@ -322,10 +355,15 @@ shared SQLite database instead of separate JSON files.
   task), compares against the baselines on identical validation dates via
   `BaselineEvaluator`, reports a confidence-bucketed accuracy breakdown
   (a descriptive calibration check, not a threshold-picking tool), and
-  persists fitted models via `joblib` (filename namespaced by `model_id`, so
-  two models' fitted classifiers don't overwrite each other). Takes an
-  optional `model_id` (CLI arg) to select which sentiment model's rows to
-  train/evaluate on.
+  persists fitted models via `joblib` (filename namespaced by `model_id` +
+  lookback/horizon, so different models/windows' fitted classifiers don't
+  overwrite each other). Takes optional `model_id`, `lookback_days`,
+  `horizon_days` (CLI args) to select which rows to train/evaluate on.
+- **`search_lookback_horizon.py`** — redoes the lookback/horizon search
+  properly: strictly scoped to train+validation (test excluded), locked grid
+  (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}), via `GridSearchRunner`'s
+  walk-forward folds. Writes `lookback_horizon_search_results.json`, ranked
+  best-worst-case-fold first.
 - **`extract_fnspid_corpus.py`** — streams FNSPID's news CSV (not checked
   into this repo -- multi-GB, downloaded separately), filters to Big Seven
   tech tickers (including `FB` alongside `META`, since this dataset's
@@ -393,8 +431,9 @@ fetch-coverage bug described below.
   calendar-day chunks (`...-01-31` then `...-02-01`) leave an 8-hour gap.
 - **Locked the lookback/horizon window** (Section 3): 2 calendar days
   lookback, 1 trading session horizon, chosen via a `GridSearchRunner` sweep
-  using the barebones mean+threshold model. Caveat: `GridSearchRunner` does
-  not yet scope itself to `config.DATE_BLOCKS["validation"]` or implement
+  using the barebones mean+threshold model. Caveat (since resolved -- see the
+  Stage 2 investigation / walk-forward re-search below): `GridSearchRunner`
+  did not yet scope itself to `config.DATE_BLOCKS["validation"]` or implement
   rolling walk-forward folds — this sweep ran against a manually configured
   window, not something the tool enforces itself. Worth tightening if the
   window is ever revisited.
@@ -531,7 +570,7 @@ fetch-coverage bug described below.
   (however precisely scored) is strongly predictive of AAPL's next-session
   direction in the first place.
 
-**Not yet implemented:**
+**Not yet implemented (as of the end of the Stage 1 fine-tuning session):**
 - `GridSearchRunner` properly scoped to the validation block with genuine
   rolling walk-forward folds (see above) -- the current lookback/horizon lock
   came from a manually-configured sweep, not something the tool enforces.
@@ -543,6 +582,87 @@ fetch-coverage bug described below.
 - Understanding *why* a materially better sentiment classifier didn't help
   Stage 3 -- the leading open question after this session's result (see
   above), not yet investigated.
+
+### Implemented in the Stage 2 investigation / walk-forward re-search session
+
+- **Investigated Stage 2 directly**, to explain why the fine-tuned model's
+  test-set improvement didn't reach Stage 3. Pulled both models' raw
+  per-article scores for the same cached AAPL articles from `sentiment_scores`
+  (8,255 paired articles) and compared:
+  - **Raw scores**: Pearson correlation 0.75, mean absolute difference 0.30,
+    sign disagreement on 13.5% of articles -- the two models genuinely
+    disagree at the individual-article level, not just noise.
+  - **Aggregated features** (pulled both models' `training_examples` rows for
+    the same 502 decision dates): correlation 0.74-0.83 across
+    `mean_sentiment`/`sentiment_dispersion`/`recency_weighted_sentiment` --
+    *higher* than the raw-score correlation, not lower. **Conclusion: Stage 2
+    aggregation is not the bottleneck** -- averaging multiple noisy
+    per-article scores denoises rather than destroys the model-to-model
+    difference.
+  - What's actually different: the fine-tuned model has a **systematic
+    positive bias**. Aggregated `mean_sentiment` averages 0.22 vs. 0.115 for
+    the original -- a shift comparable in size to the entire cross-day
+    standard deviation (~0.15). Likely cause: the combined fine-tuning
+    dataset's class balance (positive 33.6% vs. negative 26.4% in the
+    training split, driven mostly by SEntFiN).
+  - **Working explanation, not yet proven further**: matching human tone
+    judgment more accurately (what both PhraseBank and SEntFiN measure) isn't
+    the same as extracting more price-relevant signal. A headline can read as
+    tonally positive to a human annotator while being market-irrelevant, and
+    vice versa -- neither FinBERT variant was ever trained to predict price
+    relevance, only tone.
+- **Rewrote `GridSearchRunner`** (`pipeline/orchestration.py`) to use genuine
+  sequential walk-forward folds instead of one pooled backtest number, and to
+  rank candidates by delta over the always-up baseline (both `mean_delta` and
+  `min_delta` across folds) instead of raw accuracy -- directly implementing
+  the caveat flagged in the previous session. Default grid narrowed from a
+  dense 7x7 sweep to a locked, deliberately small set (lookback ∈
+  {1,2,3,5,7}, horizon ∈ {1,2,3}) to reduce the multiple-comparisons risk of
+  testing many combinations against a small (~231-row) validation set.
+  `main.py`'s ad hoc grid-search path was updated to match (no longer
+  hardcodes the old dense grid); `MomentumBaseline`'s import was dropped from
+  `orchestration.py` since the new ranking no longer uses it there.
+- **New script `search_lookback_horizon.py`** scopes the search strictly to
+  train+validation (`config.DATE_BLOCKS`, test excluded) and runs the locked
+  grid. **Result: no combination has a positive `min_delta`** -- every one of
+  the 15 tested combinations underperforms the always-up baseline in at least
+  one of 5 sequential folds. Closest candidate: lookback=1/horizon=1
+  (min_delta -3.61%, mean_delta +0.94% -- notably better on average than the
+  currently-locked lookback=2/horizon=1, which scored mean_delta **-1.20%**
+  under this stricter evaluation). Side finding: the always-up rate itself
+  ranged from 33% to 45% across folds within just this one span -- real
+  regime variation that a single pooled number would have hidden.
+- **Tried the 1-day/1-day candidate for real**, not just via the barebones
+  rule: added `lookback_days`/`horizon_days` CLI overrides to
+  `build_training_dataset.py` and `train_classifiers.py` (so a candidate
+  window can be built/evaluated without touching the locked `config.py`
+  defaults -- rows are independently keyed by lookback/horizon, so nothing
+  collides). Rebuilt `training_examples` under lookback=1/horizon=1
+  (502/502, same coverage) and retrained both classifiers:
+
+  | Classifier | lookback=2/horizon=1 (locked) | lookback=1/horizon=1 (candidate) |
+  |---|---|---|
+  | logistic_regression | 53.66% | 52.44% |
+  | xgboost | 50.61% | 50.61% (identical) |
+  | always_up baseline | 54.27% | 54.27% (same dates) |
+
+  **Decision: kept the lock at 2 days/1 session.** The 1-day candidate showed
+  no real improvement -- logistic regression was marginally worse, XGBoost
+  produced the exact same result -- so there was no basis to overturn a
+  locked decision for a candidate that isn't demonstrably better.
+  **Conclusion: window choice is not the bottleneck either.** Combined with
+  the Stage 1/Stage 2 findings above, three independent levers (sentiment
+  model quality, aggregation, and lookback/horizon window) have now all been
+  ruled out as *the* explanation for why nothing beats "always predict up."
+
+**Not yet implemented (current):**
+- A classifier that beats the baselines, under any tested combination of
+  sentiment model or window.
+- Whether expanding beyond a single stock (AAPL) would help -- an open
+  question being considered next (Section 8), not yet attempted.
+- Whether the label itself (raw price direction vs. some benchmark-relative
+  return) is part of what's making this hard, given AAPL's strong 2023-2024
+  upward drift -- raised as a candidate direction, not yet tried.
 
 ---
 
@@ -588,16 +708,22 @@ fetch-coverage bug described below.
    the baselines it would need to clear first.**
 
 **Open, undecided next direction** (no single "right" next step chosen yet):
-Stage 1 (sentiment model) fine-tuning has now been tried and, while it
-produced a genuinely better general-purpose sentiment classifier, did not
-improve Stage 3's price-direction accuracy (Section 7) -- so it's crossed off
-as "the" answer, though the fine-tuned model remains available for further
-experiments. Remaining options: fetch even more article history to get past
-the current small-sample noise floor, cautiously expand the feature set
-further (validation-block only, to avoid overfitting it), or investigate
-directly *why* better sentiment scoring didn't translate to better Stage 3
-accuracy -- e.g. checking whether the aggregation step (Stage 2) is where
-signal is actually being lost, independent of Stage 1's quality.
+three candidate explanations have now been tried and ruled out one by one --
+Stage 1 sentiment-model quality (fine-tuning helped on its own test set but
+not Stage 3), Stage 2 aggregation (raw model differences survive aggregation
+fine, so it isn't destroying signal), and lookback/horizon window choice (a
+proper walk-forward search found no combination that robustly beats the
+baseline). None of the three easy levers was "the" answer. Remaining
+options, not yet attempted: **expanding beyond a single stock** (pooling
+training examples across a small basket of related large-caps, to test
+whether any sentiment→price relationship generalizes across tickers rather
+than being AAPL-specific noise -- real engineering lift, since `config.py`
+is currently single-ticker-oriented, and introduces cross-sectional leakage
+risks that would need careful handling); fetching even more article history
+to narrow the noise floor on the current small sample; or reconsidering the
+label itself (predicting AAPL's return *relative to* a benchmark like QQQ,
+rather than raw direction, given AAPL's strong 2023-2024 upward drift makes
+"always predict up" an unusually strong baseline to begin with).
 
 ---
 
