@@ -9,6 +9,7 @@ import json
 
 import config
 import database
+from .dedup import dedupe_articles
 from .pipeline_stages import SentimentAggregator
 from .price_service import PriceLabelService
 from .time_windows import resolve_news_window
@@ -40,6 +41,7 @@ class DatasetBuilder:
         scored articles or no leakage-safe price label exists for this date."""
         news_window_start = resolve_news_window(decision_date, lookback_days=lookback_days)
         articles = self.news_client.fetch(ticker, news_window_start, decision_date)
+        articles = dedupe_articles(articles)
         scored = self.scorer.score_all(articles)
 
         features = self.aggregator.aggregate(scored, decision_date)

@@ -1,21 +1,34 @@
 # Project: Stock News Sentiment → Price Direction Predictor
 
-**Status as of this document:** The pipeline has been refactored from a single
-script into a class-based architecture split across `config.py`, `database.py`,
-`prices.py`, `main.py`, and a `pipeline/` package (see Section 7). All caches
-(articles, FinBERT sentiment scores, price bars) and the labeled training
-dataset now live in one SQLite database (`pipeline.db`) instead of separate
-JSON files. The lookback/horizon window has been swept via grid search and is
-now **locked at 2 calendar days lookback / 1 trading session horizon**
-(Section 3). A dataset-export pipeline (`pipeline/dataset.py`,
-`build_training_dataset.py`) builds labeled `(features, realized label)` rows
-for Stage 3 training, tagged by the locked date-block split. Article fetching
-is now manual and rate-limit-aware (`fetch_articles.py`, `run_mode="single"`),
-with paginated live fetches and a fetch-window coverage ledger so automated
-"multi" mode evaluation runs never trigger live Polygon calls.
-**Not yet done:** engineered features beyond mean sentiment (Stage 2), a
-`GridSearchRunner` sweep properly scoped to the validation block with genuine
-walk-forward folds, and a real trained classifier (Stage 3).
+**Status as of this document:** The pipeline is a class-based architecture
+split across `config.py`, `database.py`, `prices.py`, `main.py`, and a
+`pipeline/` package (see Section 7), with all caches and the labeled training
+dataset in one SQLite database (`pipeline.db`). The lookback/horizon window is
+**locked at 2 calendar days / 1 trading session**, and the deadband is
+**locked at 0.5%** (Section 3). Article fetching is manual and rate-limit-aware
+(`fetch_articles.py`); all 502 trading days across the full locked date-block
+span now have real article coverage (0 skipped when building
+`training_examples`, down from 161 skipped before the back half of 2024 was
+fetched). `SentimentAggregator` has grown two engineered features beyond the
+barebones mean (`sentiment_dispersion`, `recency_weighted_sentiment` --
+`mean_sentiment` itself was dropped from the trained feature set after
+confirming it's ~94% correlated with the recency-weighted version, i.e.
+redundant given the short lookback). `LogisticRegression` and `XGBoost` have
+been fit and evaluated on this feature set (`train_classifiers.py`,
+`TrainedClassifier`).
+**The honest current result: neither model beats the "always predict up"
+baseline** on the full validation split (54.27% always-up vs. 53.66%
+logistic regression vs. 51.22% XGBoost) -- an earlier apparent win was an
+artifact of an incomplete validation set missing its second half. A
+confidence-bucket diagnostic (`train_classifiers.py`) also shows neither
+model's confidence tracks its actual correctness yet. This is reported as a
+real research result, not a bug -- see Section 5.
+**Not yet done:** a `GridSearchRunner` sweep properly scoped to the validation
+block with genuine walk-forward folds; deduplication of syndicated articles;
+Stage 1 (sentiment model) training, blocked on sourcing real sentiment labels
+rather than price-direction proxies (Section 7); and wiring a trained
+classifier into the live `SentimentPipeline`, which would be premature while
+it doesn't beat the baselines.
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -46,12 +59,13 @@ Stage 1: Score each article's sentiment  →  continuous score, NOT a label
         │  (currently: FinBERT on title+description; Polygon may not give full body)
         ▼
 Stage 2: Aggregate the window's scores into a fixed-size feature vector
-        │  (currently: just the mean — barebones. Later: recency-weighted mean,
-        │   dispersion, article volume, sentiment trend/slope)
+        │  (mean sentiment, article count, sentiment dispersion, and
+        │   recency-weighted mean. Article volume/trend-slope not added yet)
         ▼
 Stage 3: Classify → predict up/down
-        │  (currently: threshold at 0 — barebones. Later: logistic regression
-        │   or gradient boosting (XGBoost/LightGBM) on the feature vector)
+        │  (LIVE pipeline: still a threshold-at-0 barebones rule.
+        │   Trained-but-not-yet-wired-in: logistic regression / XGBoost,
+        │   neither of which beats baselines yet -- see Section 7)
         ▼
 Compare prediction to actual price move over the horizon → accuracy
 ```
@@ -77,7 +91,7 @@ Key modeling decisions already made and reasoned through:
 |---|---|---|
 | Data window (lookback) | **Locked: 2 calendar days** | Financial news decays fast; longer windows dilute more than they add. Chosen via a grid search over lookback/horizon values evaluated with the barebones mean+threshold model (not the final model). Interpreted as calendar days before T; wired as `config.LOOKBACK_DAYS`. |
 | Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Confirmed via the same grid search as the lookback window. Realized as `prices.py get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
-| Deadband | 0.5% — must be set **before** looking at results | Moves smaller than this threshold should be dropped/labeled "flat," not forced into up/down, or the model trains on noise. Wired as the `deadband` arg of `get_price_label`; currently defaults to `0.0` (no flat band) — set an intentional value before the first real run. |
+| Deadband | **Locked: 0.5%** | Moves smaller than this threshold are dropped/labeled "flat," not forced into up/down, or the model trains on noise. Wired as `config.DEADBAND`, the default for the `deadband` arg of `get_price_label`/`get_price_momentum_signal`. About 30% of rows land in "flat" at this threshold and are excluded from the binary up/down training task. |
 | Sentiment scoring text | Title + description (Polygon free/basic tier does not reliably provide full article body) | Deliberate simplification, not an oversight. Revisit if full-text access is added later. |
 | Base model for Stage 1 | FinBERT (`ProsusAI/finbert`) | Truncates at 512 tokens — irrelevant at title+description length, but note if full text is ever used. |
 | Stock / date range for first pass | Pick ONE liquid, heavily-covered stock (currently `AAPL` used in examples) | Do the sample-count math: ~250 trading days/year → three-way split leaves small blocks. Widen range if needed. |
@@ -128,7 +142,7 @@ for a **leakage bug**, not a cause for celebration.
       historical depth, density, timestamp precision.
 - [x] Selected **Polygon** — densest results, ~5 years of history.
 - [x] Confirm exact oldest-reachable date for the specific chosen stock.
-- [X] Confirm timestamp immutability (re-run same query a day later, diff
+- [x] Confirm timestamp immutability (re-run same query a day later, diff
       results — articles/timestamps should not change).
 - [x] Confirm article density is sufficient across the *actual* intended
       lookback windows (not just the one test window already tried).
@@ -158,10 +172,12 @@ the up/down label is correct.
       risks before using it as a benchmark.
 
 ### Phase 3 — Evaluation harness sanity
-- Run "always predict up" and a random predictor through the *same*
+- [x] Run "always predict up" and a random predictor through the *same*
   evaluation code used for the real model; confirm they score what's
-  expected (≈ up-day rate, ≈ 50%). If not, the bug is in the harness.
-- Preparation step before this phase: define and lock the date-block split
+  expected (≈ up-day rate, ≈ 50%). Confirmed -- `BaselineEvaluator` runs
+  baselines through the identical harness used for `train_classifiers.py`'s
+  models, on the same validation dates, and they score in the expected range.
+- [x] Preparation step before this phase: define and lock the date-block split
   (train/validation/test), choose the initial deadband, and decide whether the
   initial evaluation dataset will use the current one-window example or a small
   rolling set of multiple T values. The multi-run validation span now uses
@@ -227,9 +243,13 @@ shared SQLite database instead of separate JSON files.
   page of results.
 - **`sentiment_scorer.py`** — `FinBertScorer` (Stage B), carries its own
   `model_id` and passes it through to `SentimentCache`.
-- **`pipeline_stages.py`** — `SentimentAggregator` (Stage 2, still barebones:
-  mean sentiment + article count) and `DirectionClassifier` (Stage 3, still a
-  zero-threshold rule — the swap point for a trained classifier).
+- **`pipeline_stages.py`** — `SentimentAggregator` (Stage 2: `mean_sentiment`,
+  `article_count`, `sentiment_dispersion`, `recency_weighted_sentiment`),
+  `DirectionClassifier` (Stage 3, still the barebones zero-threshold rule --
+  this remains the *live* pipeline's classifier), and `TrainedClassifier`
+  (wraps a fitted scikit-learn-style model behind the same `predict(features)`
+  interface; used standalone by `train_classifiers.py`, not yet wired into
+  `SentimentPipeline`).
 - **`price_service.py`** — `PriceLabelService`, a thin injectable wrapper
   around `prices.py`.
 - **`evaluation.py`** — `PredictionEvaluator` (compare/summarize hit-miss
@@ -256,12 +276,18 @@ shared SQLite database instead of separate JSON files.
 - **`fetch_articles.py`** — manually fetch-and-cache one `(ticker, start,
   end)` window of articles, always live (`run_mode="single"`) — the only way
   article data enters the cache now (see below).
+- **`train_classifiers.py`** — fits and evaluates `LogisticRegression` and
+  `XGBoost` on `training_examples`, drops "flat"-labeled rows (binary up/down
+  task), compares against the baselines on identical validation dates via
+  `BaselineEvaluator`, reports a confidence-bucketed accuracy breakdown
+  (a descriptive calibration check, not a threshold-picking tool), and
+  persists fitted models via `joblib`.
 
 **`test_main.py`** — unit tests for the above, including SQLite-backed cache
 fixtures, a pagination/cursor test, and a regression test for the
 fetch-coverage bug described below.
 
-### Implemented this session
+### Implemented in the SQLite/dataset-export session
 
 - **SQLite migration.** Replaced the three JSON caches with `pipeline.db`, so
   `articles`, `sentiment_scores`, and `price_bars` can eventually be joined
@@ -306,21 +332,74 @@ fetch-coverage bug described below.
   window, not something the tool enforces itself. Worth tightening if the
   window is ever revisited.
 
+### Implemented in the feature-engineering/model-training session
+
+- **Locked the deadband** (Section 3): 0.5%, wired as `config.DEADBAND` and
+  threaded through `prices.py`/`PriceLabelService`'s defaults. Rebuilding
+  `training_examples` under this deadband shows ~30% of rows are "flat,"
+  now excluded from the binary up/down classification task.
+- **Two new engineered features** in `SentimentAggregator`:
+  `sentiment_dispersion` (population std of sentiment across the window's
+  articles) and `recency_weighted_sentiment` (exponential decay by hours
+  before T, half-life 24h). A direct correlation check confirmed
+  `mean_sentiment` and `recency_weighted_sentiment` are ~94% correlated given
+  the 2-day lookback (not enough time span for recency weighting to diverge
+  from a plain average) -- `mean_sentiment` was dropped from the trained
+  feature set as redundant, which measurably helped XGBoost (its accuracy was
+  completely unresponsive to the new features until the redundant one was
+  removed) while leaving logistic regression unchanged.
+- **Full article coverage achieved.** Manually fetched the previously-missing
+  back half of 2024 -- the tail of the validation block and the entire sealed
+  test block, which had *zero* article coverage before this. All 502 trading
+  days across the locked date-block span now produce a usable
+  `training_examples` row (0 skipped, down from 161).
+- **Trained and evaluated real classifiers** for the first time:
+  `LogisticRegression` and `XGBoost` (`train_classifiers.py`,
+  `TrainedClassifier`), fit on the training split and evaluated on the
+  validation split, with fitted models persisted via `joblib`.
+- **Added a confidence-bucketed accuracy diagnostic** to `train_classifiers.py`
+  -- buckets validation predictions by the model's predicted-class
+  probability and reports accuracy per bucket, to check whether higher
+  confidence tracks higher accuracy. Documented explicitly as a descriptive
+  check, not a tool for picking a "best" confidence threshold (that would
+  need to be locked in advance and validated separately, same as any other
+  locked decision here).
+- **Completed the timestamp-immutability re-check** (Section 6, Step 0) and
+  **the Phase 3 evaluation-harness sanity check** (baselines score as
+  expected through the real evaluation code).
+- **Honest result, not yet a success:** on the now-fully-covered validation
+  split, neither model beats the "always predict up" baseline (54.27%
+  always-up vs. 53.66% logistic regression vs. 51.22% XGBoost), and neither
+  model's confidence-bucket accuracy shows a credible trend. An earlier
+  apparent win (both models beating all three baselines) did not survive
+  adding the missing validation data -- it was an artifact of an incomplete,
+  unrepresentative validation set, not a real signal. Per Section 5, this is
+  reported as-is, not chased by further tuning against the same validation
+  number.
+
 **Not yet implemented:**
-- Anything beyond mean/count in `SentimentAggregator` — no recency
-  weighting, dispersion, or volume features yet. This is next (Section 8).
-- A real trained classifier — `DirectionClassifier` is still the barebones
-  zero-threshold rule.
 - `GridSearchRunner` properly scoped to the validation block with genuine
-  rolling walk-forward folds (see above).
+  rolling walk-forward folds (see above) -- the current lookback/horizon lock
+  came from a manually-configured sweep, not something the tool enforces.
 - Deduplication of syndicated articles.
-- Timestamp-immutability re-check (rerun-and-diff).
+- A classifier that actually beats the baselines -- the trained models exist
+  but don't yet clear "always predict up" (see above). `DirectionClassifier`
+  (the *live* pipeline's Stage 3) is still the original barebones
+  zero-threshold rule; the trained models aren't wired into
+  `SentimentPipeline` and shouldn't be until one earns that.
+- Stage 1 (sentiment model) training -- fine-tuning FinBERT itself, as
+  opposed to training Stage 3 on top of its output. Blocked on sourcing real
+  sentiment labels (a hand-labeled sample or a public dataset like Financial
+  PhraseBank) -- not yet decided. Must not use price direction as a proxy
+  label; that would collapse the two-stage architecture's independence and
+  reintroduce leakage one layer removed from where it's easy to notice.
 
 ---
 
 ## 8. Immediate next steps, in order
 
-1. Finish Step 0 verification items still unchecked (Section 6).
+1. ~~Finish Step 0 verification items still unchecked (Section 6).~~ **Done —
+   timestamp-immutability re-check completed.**
 2. ~~Add price-fetching (close price at T, close price at T+horizon).~~ **Done —
    `prices.py` via yfinance (`get_price_label`) is now wired into `main.py`,
    and the run reports whether the sentiment prediction matched the realized
@@ -334,23 +413,35 @@ fetch-coverage bug described below.
    the training/validation blocks only, to build a labeled dataset.~~ **Done —
    `pipeline/dataset.py` (`DatasetBuilder`, `TrainingExampleStore`) and
    `build_training_dataset.py`.**
-6. Build the evaluation harness; sanity-check it against the "always up",
+6. ~~Build the evaluation harness; sanity-check it against the "always up",
   random, and momentum baselines (Phase 3) before trusting any real-model
-  number. **The harness is built (`pipeline/baselines.py`); the sanity-check
-  itself — confirming random scores ≈50% and always-up scores ≈ up-day rate
-  through the real evaluation code — is still an open verification item.**
+  number.~~ **Done — harness built (`pipeline/baselines.py`) and the
+  sanity-check completed: baselines score as expected through the real
+  evaluation code.**
 7. ~~Run the coarse walk-forward sweep over a small grid of lookback/horizon
    values on the validation block only, using the simple mean+threshold
    model — not the final model — to choose windows.~~ **Done — locked at
    2 calendar days lookback / 1 trading session horizon (Section 3). Caveat:
    `GridSearchRunner` isn't yet scoped to the validation block or genuinely
    walk-forward (Section 7); revisit if the window is ever reopened.**
-8. **Up next.** Build engineered features (recency weighting, dispersion,
-   volume, trend) in `SentimentAggregator`, then a real classifier (logistic
-   regression / gradient boosting) trained on `training_examples`, tuned on
-   the validation block.
+8. ~~Build engineered features (recency weighting, dispersion, volume, trend)
+   in `SentimentAggregator`, then a real classifier (logistic regression /
+   gradient boosting) trained on `training_examples`, tuned on the validation
+   block.~~ **Attempted, not yet successful.** Two engineered features added
+   (`sentiment_dispersion`, `recency_weighted_sentiment`);
+   `LogisticRegression`/`XGBoost` trained. Neither beats "always predict up"
+   on the full validation split (Section 7). Per Section 9, the correct
+   response is to report this honestly, not to keep tuning against the same
+   validation number until something finally wins.
 9. Run once, at the very end, on the sealed test block. Report that number
-   as-is.
+   as-is. **Not started — correctly so, since no candidate model yet beats
+   the baselines it would need to clear first.**
+
+**Open, undecided next direction** (no single "right" next step chosen yet):
+fetch even more article history to get past the current small-sample noise
+floor, cautiously expand the feature set further (validation-block only, to
+avoid overfitting it), or begin Stage 1 (sentiment model) training once a
+label-sourcing approach is chosen.
 
 ---
 

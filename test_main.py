@@ -12,6 +12,7 @@ import prices
 from pipeline.baselines import BaselineEvaluator, MomentumBaseline, RandomBaseline
 from pipeline.caches import ArticleCache
 from pipeline.dataset import DatasetBuilder, TrainingExampleStore, resolve_split
+from pipeline.dedup import dedupe_articles
 from pipeline.evaluation import PredictionEvaluator
 from main import resolve_decision_dates
 from pipeline.news_client import PolygonNewsClient
@@ -427,6 +428,60 @@ class ComparePredictionToActualTests(unittest.TestCase):
             # is exactly the case a per-decision-date lookback hits when
             # articles were primed in monthly chunks.
             self.assertIsNotNone(article_cache.get_window("AAPL", "2023-01-25", "2023-02-05"))
+
+    def test_dedupe_articles_collapses_same_day_same_title_copies(self):
+        articles = [
+            {"id": "wire-1", "time": datetime(2026, 6, 3, 10, 0, tzinfo=timezone.utc), "title": "Apple Reports Earnings", "description": "a"},
+            {"id": "wire-2", "time": datetime(2026, 6, 3, 14, 0, tzinfo=timezone.utc), "title": "  apple reports earnings...  ", "description": "b"},
+        ]
+
+        deduped = dedupe_articles(articles)
+
+        self.assertEqual([a["id"] for a in deduped], ["wire-1"])
+
+    def test_dedupe_articles_keeps_same_title_on_different_dates(self):
+        articles = [
+            {"id": "day-1", "time": datetime(2026, 6, 3, 10, 0, tzinfo=timezone.utc), "title": "Apple Reports Earnings", "description": "a"},
+            {"id": "day-2", "time": datetime(2026, 6, 4, 10, 0, tzinfo=timezone.utc), "title": "Apple Reports Earnings", "description": "b"},
+        ]
+
+        deduped = dedupe_articles(articles)
+
+        self.assertEqual([a["id"] for a in deduped], ["day-1", "day-2"])
+
+    def test_dedupe_articles_keeps_distinct_titles_on_the_same_day(self):
+        articles = [
+            {"id": "a1", "time": datetime(2026, 6, 3, 10, 0, tzinfo=timezone.utc), "title": "Apple Reports Earnings", "description": "a"},
+            {"id": "a2", "time": datetime(2026, 6, 3, 11, 0, tzinfo=timezone.utc), "title": "Apple Announces New Product", "description": "b"},
+        ]
+
+        deduped = dedupe_articles(articles)
+
+        self.assertEqual([a["id"] for a in deduped], ["a1", "a2"])
+
+    def test_dedupe_articles_collapses_undated_same_title_copies(self):
+        articles = [
+            {"id": "no-time-1", "time": None, "title": "Apple Reports Earnings", "description": "a"},
+            {"id": "no-time-2", "time": None, "title": "Apple Reports Earnings", "description": "b"},
+        ]
+
+        deduped = dedupe_articles(articles)
+
+        self.assertEqual([a["id"] for a in deduped], ["no-time-1"])
+
+    def test_dataset_builder_deduplicates_articles_before_aggregating(self):
+        news_client = _FakeNewsClient([
+            {"id": "wire-1", "time": None, "title": "Apple Reports Earnings", "description": "a"},
+            {"id": "wire-2", "time": None, "title": "Apple Reports Earnings", "description": "b"},
+        ])
+        scorer = _FakeScorer({"wire-1": 0.5, "wire-2": -0.9})
+
+        with patch("pipeline.price_service.get_price_label", return_value={"label": "up", "return": 0.01}):
+            builder = DatasetBuilder(scorer, news_client)
+            example = builder.build_example("NVDA", "2026-06-03", lookback_days=3, horizon_days=1)
+
+        self.assertEqual(example["features"]["article_count"], 1)
+        self.assertEqual(example["features"]["mean_sentiment"], 0.5)
 
     def test_fetch_live_follows_pagination_and_reattaches_api_key(self):
         with tempfile.TemporaryDirectory() as temp_dir:

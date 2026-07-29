@@ -39,12 +39,11 @@ LABEL_TO_INT = {"up": 1, "down": 0}
 
 def _rows_to_xy(rows):
     """Drops "flat" rows (outside the binary up/down task) and returns
-    (X, y, decision_dates, dropped_count) for the remaining ones."""
+    (X, y, usable_rows, dropped_count) for the remaining ones."""
     usable = [r for r in rows if r["label"] in LABEL_TO_INT]
     X = [[r["features"][key] for key in FEATURE_KEYS] for r in usable]
     y = [LABEL_TO_INT[r["label"]] for r in usable]
-    decision_dates = [r["decision_date"] for r in usable]
-    return X, y, decision_dates, len(rows) - len(usable)
+    return X, y, usable, len(rows) - len(usable)
 
 
 def _evaluate(classifier, rows):
@@ -57,6 +56,42 @@ def _evaluate(classifier, rows):
     return PredictionEvaluator.summarize(comparisons)
 
 
+def _confidence_buckets(model, X, usable_rows, n_bins=4):
+    """Buckets validation rows by prediction confidence (the winning class's
+    predicted probability) and reports accuracy per bucket.
+
+    This is a descriptive calibration check -- does accuracy trend up in the
+    higher-confidence buckets -- not a search for a "best" confidence
+    threshold. Picking a cutoff by scanning many thresholds and keeping
+    whichever looks best on this same validation set would be exactly the
+    noise-chasing the project's guardrails warn about, especially once a
+    bucket shrinks to a few dozen rows. If a threshold is ever adopted as an
+    actual decision rule, it needs to be locked in advance and validated
+    separately, the same as lookback/horizon/deadband were.
+    """
+    probabilities = model.predict_proba(X)
+    predictions = model.predict(X)
+    confidences = [max(p) for p in probabilities]
+
+    triples = sorted(zip(confidences, predictions, usable_rows), key=lambda item: item[0])
+
+    bucket_size = max(1, len(triples) // n_bins)
+    buckets = [triples[i:i + bucket_size] for i in range(0, len(triples), bucket_size)]
+    if len(buckets) > n_bins:
+        buckets[-2].extend(buckets[-1])
+        buckets.pop()
+
+    results = []
+    for bucket in buckets:
+        comparisons = [
+            PredictionEvaluator.compare("up" if prediction == 1 else "down", row["label"])
+            for _, prediction, row in bucket
+        ]
+        summary = PredictionEvaluator.summarize(comparisons)
+        results.append((bucket[0][0], bucket[-1][0], summary))
+    return results
+
+
 def main(ticker=None, lookback_days=None, horizon_days=None):
     ticker = ticker or config.STOCK
     lookback_days = lookback_days or config.LOOKBACK_DAYS
@@ -67,7 +102,8 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
     validation_rows = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days)
 
     X_train, y_train, _, train_dropped = _rows_to_xy(train_rows)
-    X_validation, y_validation, validation_dates, validation_dropped = _rows_to_xy(validation_rows)
+    X_validation, y_validation, validation_usable_rows, validation_dropped = _rows_to_xy(validation_rows)
+    validation_dates = [row["decision_date"] for row in validation_usable_rows]
 
     print(f"Training rows: {len(X_train)} usable ({train_dropped} 'flat' dropped)")
     print(f"Validation rows: {len(X_validation)} usable ({validation_dropped} 'flat' dropped)")
@@ -108,6 +144,15 @@ def main(ticker=None, lookback_days=None, horizon_days=None):
     ]:
         summary = baseline_evaluator.evaluate(baseline, ticker, validation_dates, horizon_days=horizon_days)
         print(f"  {name:20s}: {summary['success_rate']:.2%} ({summary['success_count']}/{summary['sample_count']})")
+
+    print("\nAccuracy by confidence bucket (low to high confidence; diagnostic only, see docstring):")
+    for name, model in models.items():
+        print(f"  {name}:")
+        for low, high, summary in _confidence_buckets(model, X_validation, validation_usable_rows):
+            print(
+                f"    confidence {low:.2f}-{high:.2f}: {summary['success_rate']:.2%} "
+                f"({summary['successes']}/{summary['total']})"
+            )
 
 
 if __name__ == "__main__":
