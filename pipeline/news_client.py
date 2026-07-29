@@ -8,7 +8,7 @@ from datetime import datetime
 import requests
 
 import config
-from .caches import ArticleCache
+from .article_cache import ArticleCache
 from .time_windows import build_polygon_window_bounds
 
 POLYGON_NEWS_URL = "https://api.polygon.io/v2/reference/news"

@@ -10,7 +10,7 @@ import json
 import config
 import database
 from .dedup import dedupe_articles
-from .pipeline_stages import SentimentAggregator
+from .aggregation import SentimentAggregator
 from .price_service import PriceLabelService
 from .time_windows import resolve_news_window
 

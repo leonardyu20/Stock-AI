@@ -1,9 +1,11 @@
 # Project: Stock News Sentiment → Price Direction Predictor
 
 **Status as of this document:** The pipeline is a class-based architecture
-split across `config.py`, `database.py`, `prices.py`, `main.py`, and a
-`pipeline/` package (see Section 7), with all caches and the labeled training
-dataset in one SQLite database (`pipeline.db`). The lookback/horizon window is
+split across `config.py`, `database.py`, `main.py`, and the `prices/`,
+`pipeline/`, `scripts/`, and `tests/` packages (see Section 7, and its note
+on the repo-wide SRP/folder-organization pass), with all caches and the
+labeled training dataset in one SQLite database (`pipeline.db`). The
+lookback/horizon window is
 **locked at 2 calendar days / 1 trading session**, and the deadband is
 **locked at 0.5%** (Section 3). Article fetching is manual and rate-limit-aware
 (`fetch_articles.py`); all 502 trading days across the full locked date-block
@@ -141,7 +143,7 @@ Key modeling decisions already made and reasoned through:
 | Decision | Value | Notes |
 |---|---|---|
 | Data window (lookback) | **Locked: 2 calendar days** | Financial news decays fast; longer windows dilute more than they add. Originally chosen via an ad hoc (non-walk-forward) sweep; **re-examined with a proper walk-forward `GridSearchRunner`** (Section 7) over a locked grid (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}) -- no combination robustly beat the always-up baseline across folds, and the closest candidate (1-day lookback) showed no real improvement when actually trained/evaluated. Kept at 2 days: not because it's proven best, but because the 1-day alternative wasn't proven better either. Interpreted as calendar days before T; wired as `config.LOOKBACK_DAYS`. |
-| Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Re-examined alongside the lookback window (see above); every tested horizon in {1,2,3} performed worse than horizon=1 on the stability criterion. Realized as `prices.py get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
+| Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Re-examined alongside the lookback window (see above); every tested horizon in {1,2,3} performed worse than horizon=1 on the stability criterion. Realized as `prices.labels.get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
 | Deadband | **Locked: 0.5%** | Moves smaller than this threshold are dropped/labeled "flat," not forced into up/down, or the model trains on noise. Wired as `config.DEADBAND`, the default for the `deadband` arg of `get_price_label`/`get_price_momentum_signal`. About 30% of rows land in "flat" at this threshold and are excluded from the binary up/down training task. |
 | Sentiment scoring text | Title + description (Polygon free/basic tier does not reliably provide full article body) | Deliberate simplification, not an oversight. Revisit if full-text access is added later. |
 | Base model for Stage 1 | FinBERT (`ProsusAI/finbert`) | Truncates at 512 tokens — irrelevant at title+description length, but note if full text is ever used. |
@@ -254,19 +256,16 @@ the up/down label is correct.
 
 ## 7. What's implemented so far
 
-**File: `api_spike_test.py`**
-Step-0 spike harness. Queries Marketaux, Alpha Vantage, Finnhub, and Polygon
-for the same stock/window and reports: article count (density), oldest
-article reached (depth), timestamp presence, and a human-readable sample for
-sentiment sanity-checking. Used to select Polygon as the data source.
-
 ### Architecture
 
 The pipeline is a class-based architecture (one responsibility per module)
 instead of a single monolithic script, and all persistent state lives in one
-shared SQLite database instead of separate JSON files.
+shared SQLite database instead of separate JSON files. Following a repo-wide
+SRP pass, every module was audited for having more than one reason to
+change; the ones that did were split, and everything was reorganized into
+folders by purpose (`prices/`, `pipeline/`, `scripts/`, `tests/`, `data/`).
 
-**Cross-cutting modules (repo root):**
+**Repo root (cross-cutting only):**
 - **`config.py`** — run-level settings (`STOCK`, `WINDOW_START`/`WINDOW_END`,
   `LOOKBACK_DAYS`, `PREDICTION_HORIZON_DAYS`, `DATE_BLOCKS`, cache paths) plus
   the `RunConfig` dataclass `main()` builds from. Mutable settings that get
@@ -280,22 +279,40 @@ shared SQLite database instead of separate JSON files.
   backfilling pre-existing rows as `ProsusAI/finbert`) so a second sentiment
   model's assembled feature rows can coexist with the first's instead of
   silently overwriting them on rebuild.
-- **`prices.py`** — price-label side of the pipeline via yfinance;
-  `get_price_label`, `get_price_momentum_signal`, `get_trading_days`,
-  `warm_price_cache`. Stores individual `price_bars` rows instead of JSON
-  "windows," with coverage inferred from the MIN/MAX cached date per ticker
-  (safe here because price data is dense/contiguous, unlike articles — see
-  `fetched_article_windows` below).
-- **`main.py`** — resolves decision dates and wires the pipeline together;
-  `main()` builds a `RunConfig` and dispatches to single-date, multi-date, or
-  grid-search evaluation.
+- **`main.py`** — the live-pipeline CLI entrypoint: wires the scorer/news
+  client/pipeline together for a single run, dispatches to single-date,
+  multi-date, or grid-search evaluation, and reports baseline comparisons.
+  Slimmed down after extracting date-resolution logic (below) -- its one
+  remaining job is wiring + reporting for a CLI invocation.
+- **`pipeline.db`** (+ a point-in-time backup in `data/backups/`) — the
+  shared database file itself; kept at the root alongside the other
+  cross-cutting modules since it's the actively-read/written central store,
+  not a byproduct.
+
+**`prices/` package** — price data, split by responsibility (previously one
+`prices.py` file bundling three: date/timezone helpers, caching, and a
+demo script):
+- **`cache.py`** — fetching/caching daily bars via yfinance into
+  `price_bars` (`warm_price_cache`, `get_trading_days`, `_download_daily`).
+  Coverage is inferred from the MIN/MAX cached date per ticker (safe here
+  because price data is dense/contiguous, unlike articles -- see
+  `fetched_article_windows` below). No label/direction logic.
+- **`labels.py`** — turns cached bars into a leakage-safe up/down/flat label
+  or momentum signal (`get_price_label`, `get_price_momentum_signal`);
+  depends on `cache.py`'s `_download_daily`, not the other way around.
+- **`__init__.py`** — re-exports the public API so `from prices import X`
+  call sites don't need to know about the internal split.
 
 **`pipeline/` package:**
 - **`time_windows.py`** — `build_polygon_window_bounds`, `resolve_news_window`.
-- **`caches.py`** — `ArticleCache` (articles plus the `fetched_article_windows`
-  coverage ledger) and `SentimentCache` (scores keyed by `(article_id,
-  model_id)`, so scoring with a different/fine-tuned model never silently
-  collides with an old model's cached score).
+- **`article_cache.py`** — `ArticleCache` (articles plus the
+  `fetched_article_windows` coverage ledger).
+- **`sentiment_cache.py`** — `SentimentCache` (scores keyed by
+  `(article_id, model_id)`, so scoring with a different/fine-tuned model
+  never silently collides with an old model's cached score). Split from
+  `article_cache.py` (formerly one `caches.py`) since the two caches have
+  independent reasons to change -- one tracks fetch coverage, the other
+  tracks scoring models.
 - **`dedup.py`** — `dedupe_articles`: collapses syndicated copies of the same
   story (same publish date + normalized title, first-seen wins) before
   scoring/aggregation. Deliberately simple exact-match keying, not fuzzy
@@ -310,25 +327,36 @@ shared SQLite database instead of separate JSON files.
   hardcoded `["positive", "negative", "neutral"]` list only happened to work
   for the original checkpoint. Carries its own `model_id` and passes it
   through to `SentimentCache`.
-- **`pipeline_stages.py`** — `SentimentAggregator` (Stage 2: `mean_sentiment`,
-  `article_count`, `sentiment_dispersion`, `recency_weighted_sentiment`),
-  `DirectionClassifier` (Stage 3, still the barebones zero-threshold rule --
-  this remains the *live* pipeline's classifier), and `TrainedClassifier`
-  (wraps a fitted scikit-learn-style model behind the same `predict(features)`
-  interface; used standalone by `train_classifiers.py`, not yet wired into
-  `SentimentPipeline`).
+- **`aggregation.py`** — `SentimentAggregator` (Stage 2: `mean_sentiment`,
+  `article_count`, `sentiment_dispersion`, `recency_weighted_sentiment`).
+  Split from `classifiers.py` (formerly one `pipeline_stages.py`) since
+  aggregation and classification are different pipeline stages with
+  independent reasons to change.
+- **`classifiers.py`** — `DirectionClassifier` (Stage 3, still the barebones
+  zero-threshold rule -- this remains the *live* pipeline's classifier) and
+  `TrainedClassifier` (wraps a fitted scikit-learn-style model behind the
+  same `predict(features)` interface; used standalone by
+  `scripts/train_classifiers.py`, not yet wired into `SentimentPipeline`).
 - **`price_service.py`** — `PriceLabelService`, a thin injectable wrapper
-  around `prices.py`.
+  around the `prices` package.
 - **`evaluation.py`** — `PredictionEvaluator` (compare/summarize hit-miss
   stats).
 - **`baselines.py`** — `RandomBaseline`, `AlwaysUpBaseline`,
   `MomentumBaseline`, `BaselineEvaluator` (Section 5's three baselines).
-- **`orchestration.py`** — `SentimentPipeline` (Stage A→B→2→3 for one
-  decision date), `BacktestRunner` (many dates), `GridSearchRunner` (sweeps
-  lookback/horizon values with the barebones model, using sequential
-  walk-forward folds and ranking by delta over the always-up baseline rather
-  than one pooled accuracy number -- see the fine-tuning-session writeup
-  below for why).
+- **`pipeline_runner.py`** — `SentimentPipeline` (Stage A→B→2→3 for one
+  decision date) and `BacktestRunner` (many dates). Split from
+  `grid_search.py` (formerly one `orchestration.py`) since single/multi-date
+  running and hyperparameter search are different scales of orchestration
+  with different concerns (grid search grew substantially this session:
+  fold construction, baseline-relative ranking, result serialization).
+- **`grid_search.py`** — `GridSearchRunner`: sweeps lookback/horizon values
+  with the barebones model, using sequential walk-forward folds and ranking
+  by delta over the always-up baseline rather than one pooled accuracy
+  number (see the Stage 2 investigation writeup below for why).
+- **`decision_dates.py`** — `resolve_decision_dates`,
+  `resolve_price_cache_window`: pure date-resolution logic, extracted from
+  `main.py` since it's independently reusable/testable and unrelated to
+  wiring up the scorer/news client/pipeline.
 - **`dataset.py`** — `DatasetBuilder` (Stage A→B→2 for one decision date,
   deliberately skipping Stage 3, paired with the *realized* price label
   instead of a prediction; examples carry `model_id` from `scorer.model_id`)
@@ -336,10 +364,19 @@ shared SQLite database instead of separate JSON files.
   by split via `resolve_split(decision_date)` against `config.DATE_BLOCKS`,
   filterable by `model_id`).
 
-**Standalone scripts:**
+**`scripts/` package** (standalone entrypoints -- run as `python -m
+scripts.NAME` from the repo root, not `python scripts/NAME.py`, since the
+latter wouldn't put the repo root on `sys.path` and `import config` etc.
+would fail):
+- **`api_spike_test.py`** — Step-0 spike harness. Queries Marketaux, Alpha
+  Vantage, Finnhub, and Polygon for the same stock/window and reports:
+  article count (density), oldest article reached (depth), timestamp
+  presence, and a human-readable sample for sentiment sanity-checking. Used
+  to select Polygon as the data source. (Renamed from `apitest.py` to match
+  its own docstring and this document's existing references.)
 - **`migrate_json_to_db.py`** — one-off, idempotent backfill of the legacy
-  `article_cache.json` / `finbert_score_cache.json` / `price_cache.json` into
-  `pipeline.db`.
+  `data/caches/article_cache.json` / `finbert_score_cache.json` /
+  `price_cache.json` into `pipeline.db`.
 - **`build_training_dataset.py`** — builds and saves one labeled
   `training_examples` row per trading day across the full locked date-block
   span; safe to run incrementally (dates without cached article coverage are
@@ -355,21 +392,23 @@ shared SQLite database instead of separate JSON files.
   task), compares against the baselines on identical validation dates via
   `BaselineEvaluator`, reports a confidence-bucketed accuracy breakdown
   (a descriptive calibration check, not a threshold-picking tool), and
-  persists fitted models via `joblib` (filename namespaced by `model_id` +
-  lookback/horizon, so different models/windows' fitted classifiers don't
-  overwrite each other). Takes optional `model_id`, `lookback_days`,
-  `horizon_days` (CLI args) to select which rows to train/evaluate on.
+  persists fitted models via `joblib` to `models/classifiers/` (filename
+  namespaced by `model_id` + lookback/horizon, so different models/windows'
+  fitted classifiers don't overwrite each other). Takes optional `model_id`,
+  `lookback_days`, `horizon_days` (CLI args) to select which rows to
+  train/evaluate on.
 - **`search_lookback_horizon.py`** — redoes the lookback/horizon search
   properly: strictly scoped to train+validation (test excluded), locked grid
   (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}), via `GridSearchRunner`'s
-  walk-forward folds. Writes `lookback_horizon_search_results.json`, ranked
-  best-worst-case-fold first.
-- **`extract_fnspid_corpus.py`** — streams FNSPID's news CSV (not checked
-  into this repo -- multi-GB, downloaded separately), filters to Big Seven
-  tech tickers (including `FB` alongside `META`, since this dataset's
-  ticker-tagged coverage predates Facebook's 2022 rebrand), and writes a
-  plain-text corpus for MLM pretraining. Text only -- FNSPID's own
-  (ChatGPT-derived) sentiment labels are never read.
+  walk-forward folds. Writes `data/results/lookback_horizon_search_results.json`,
+  ranked best-worst-case-fold first.
+- **`extract_fnspid_corpus.py`** — streams FNSPID's news CSV (`data/raw/`,
+  not checked into this repo -- multi-GB, downloaded separately), filters to
+  Big Seven tech tickers (including `FB` alongside `META`, since this
+  dataset's ticker-tagged coverage predates Facebook's 2022 rebrand), and
+  writes a plain-text corpus (`data/raw/fnspid_corpus.txt`) for MLM
+  pretraining. Text only -- FNSPID's own (ChatGPT-derived) sentiment labels
+  are never read.
 - **`pretrain_finbert_mlm.py`** — continues masked-language-model pretraining
   of `ProsusAI/finbert`'s backbone on that corpus, producing a domain-adapted
   checkpoint (`models/finbert-domain-adapted`) with no usable classification
@@ -379,7 +418,7 @@ shared SQLite database instead of separate JSON files.
   1 fine-tuning dataset: Financial PhraseBank (all-agreement subset) +
   SEntFiN (single-entity headlines only), deduped, split 70/15/15 stratified
   by (source, label) with a locked random seed. Writes
-  `sentiment_finetune_{train,validation,test}.jsonl`.
+  `data/finetune_datasets/sentiment_finetune_{train,validation,test}.jsonl`.
 - **`finetune_finbert_sentiment.py`** — fine-tunes a fresh 3-way
   classification head on `models/finbert-domain-adapted` using that dataset;
   validation drives checkpoint selection, test is evaluated exactly once at
@@ -387,10 +426,34 @@ shared SQLite database instead of separate JSON files.
 - **`evaluate_pretrained_finbert.py`** — evaluates the original, untouched
   `ProsusAI/finbert` on the same `sentiment_finetune_test.jsonl` split, for an
   apples-to-apples comparison against the fine-tuned model.
+- **`price_label_demo.py`** — small manual sanity-check for
+  `prices.labels.get_price_label` (Phase 1 hand-trace helper); split out of
+  the old `prices.py` since it's a demo entrypoint, not library code.
 
-**`test_main.py`** — unit tests for the above, including SQLite-backed cache
-fixtures, a pagination/cursor test, and a regression test for the
-fetch-coverage bug described below.
+**`tests/` package** — split from one `test_main.py` (which had accumulated
+many independent reasons to change) into one file per tested module, mirroring
+the source layout: `test_time_windows.py`, `test_evaluation.py`,
+`test_dedup.py`, `test_sentiment_scorer.py`, `test_article_cache.py`,
+`test_news_client.py`, `test_decision_dates.py`, `test_baselines.py`,
+`test_grid_search.py`, `test_prices.py`, `test_dataset.py`, `test_database.py`.
+38 tests total, all passing.
+
+**`data/` folder** (miscellaneous/generated artifacts, organized by kind):
+- **`caches/`** — legacy JSON caches (`article_cache.json`,
+  `finbert_score_cache.json`, `price_cache.json`), kept for
+  `migrate_json_to_db.py`'s reference.
+- **`logs/`** — captured stdout logs from long-running script invocations.
+- **`results/`** — grid-search JSON output.
+- **`finetune_datasets/`** — the locked, stratified Stage 1 fine-tuning
+  splits (`sentiment_finetune_{train,validation,test}.jsonl`).
+- **`raw/`** (gitignored — multi-GB) — downloaded external datasets
+  (FNSPID's CSV, the extracted plain-text corpus).
+- **`backups/`** — point-in-time database snapshots taken before risky
+  schema migrations.
+
+**`models/` folder** (gitignored — large binary checkpoints): fine-tuned
+FinBERT checkpoints (`finbert-domain-adapted/`, `finbert-finetuned-sentiment/`)
+and fitted Stage 3 classifiers (`classifiers/*.joblib`).
 
 ### Implemented in the SQLite/dataset-export session
 
@@ -441,7 +504,7 @@ fetch-coverage bug described below.
 ### Implemented in the feature-engineering/model-training session
 
 - **Locked the deadband** (Section 3): 0.5%, wired as `config.DEADBAND` and
-  threaded through `prices.py`/`PriceLabelService`'s defaults. Rebuilding
+  threaded through the `prices` package/`PriceLabelService`'s defaults. Rebuilding
   `training_examples` under this deadband shows ~30% of rows are "flat,"
   now excluded from the binary up/down classification task.
 - **Two new engineered features** in `SentimentAggregator`:
@@ -611,17 +674,18 @@ fetch-coverage bug described below.
     tonally positive to a human annotator while being market-irrelevant, and
     vice versa -- neither FinBERT variant was ever trained to predict price
     relevance, only tone.
-- **Rewrote `GridSearchRunner`** (`pipeline/orchestration.py`) to use genuine
-  sequential walk-forward folds instead of one pooled backtest number, and to
-  rank candidates by delta over the always-up baseline (both `mean_delta` and
-  `min_delta` across folds) instead of raw accuracy -- directly implementing
-  the caveat flagged in the previous session. Default grid narrowed from a
-  dense 7x7 sweep to a locked, deliberately small set (lookback ∈
-  {1,2,3,5,7}, horizon ∈ {1,2,3}) to reduce the multiple-comparisons risk of
-  testing many combinations against a small (~231-row) validation set.
-  `main.py`'s ad hoc grid-search path was updated to match (no longer
-  hardcodes the old dense grid); `MomentumBaseline`'s import was dropped from
-  `orchestration.py` since the new ranking no longer uses it there.
+- **Rewrote `GridSearchRunner`** (in `pipeline/orchestration.py` at the time;
+  later split into `pipeline/grid_search.py` in the SRP/reorg pass, Section 7)
+  to use genuine sequential walk-forward folds instead of one pooled backtest
+  number, and to rank candidates by delta over the always-up baseline (both
+  `mean_delta` and `min_delta` across folds) instead of raw accuracy --
+  directly implementing the caveat flagged in the previous session. Default
+  grid narrowed from a dense 7x7 sweep to a locked, deliberately small set
+  (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}) to reduce the
+  multiple-comparisons risk of testing many combinations against a small
+  (~231-row) validation set. `main.py`'s ad hoc grid-search path was updated
+  to match (no longer hardcodes the old dense grid); `MomentumBaseline`'s
+  import was dropped since the new ranking no longer uses it there.
 - **New script `search_lookback_horizon.py`** scopes the search strictly to
   train+validation (`config.DATE_BLOCKS`, test excluded) and runs the locked
   grid. **Result: no combination has a positive `min_delta`** -- every one of

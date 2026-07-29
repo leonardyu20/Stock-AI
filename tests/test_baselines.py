@@ -1,0 +1,41 @@
+import unittest
+from unittest.mock import patch
+
+from pipeline.baselines import BaselineEvaluator, MomentumBaseline, RandomBaseline
+
+
+class BaselineEvaluatorTests(unittest.TestCase):
+    def test_evaluate_random_baseline_reports_success_rate(self):
+        with patch("pipeline.price_service.get_price_label") as price_label:
+            price_label.side_effect = [
+                {"label": "up", "return": 0.1},
+                {"label": "down", "return": -0.1},
+            ]
+
+            baseline = RandomBaseline(rng=lambda choices: "up")
+            summary = BaselineEvaluator().evaluate(baseline, "NVDA", ["2026-06-03", "2026-06-04"])
+
+        self.assertEqual(summary["sample_count"], 2)
+        self.assertEqual(summary["success_count"], 1)
+        self.assertEqual(summary["success_rate"], 0.5)
+
+    def test_evaluate_price_momentum_baseline_reports_success_rate(self):
+        with patch("pipeline.price_service.get_price_momentum_signal") as momentum_signal, patch("pipeline.price_service.get_price_label") as price_label:
+            momentum_signal.side_effect = [
+                {"label": "up", "return": 0.02},
+                {"label": "down", "return": -0.01},
+            ]
+            price_label.side_effect = [
+                {"label": "down", "return": -0.02},
+                {"label": "down", "return": -0.01},
+            ]
+
+            summary = BaselineEvaluator().evaluate(MomentumBaseline(), "NVDA", ["2026-06-03", "2026-06-04"])
+
+        self.assertEqual(summary["sample_count"], 2)
+        self.assertEqual(summary["success_count"], 1)
+        self.assertEqual(summary["success_rate"], 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,49 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+
+import database
+
+
+class TrainingExamplesMigrationTests(unittest.TestCase):
+    def test_training_examples_migration_backfills_model_id_from_old_schema(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "legacy.db")
+
+            # Simulate a database created before model_id existed in
+            # training_examples' primary key.
+            legacy_conn = sqlite3.connect(db_path)
+            legacy_conn.execute(
+                """
+                CREATE TABLE training_examples (
+                    ticker TEXT NOT NULL,
+                    decision_date TEXT NOT NULL,
+                    lookback_days INTEGER NOT NULL,
+                    horizon_days INTEGER NOT NULL,
+                    split TEXT,
+                    features TEXT NOT NULL,
+                    label TEXT NOT NULL,
+                    actual_return REAL,
+                    PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days)
+                )
+                """
+            )
+            legacy_conn.execute(
+                "INSERT INTO training_examples VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("AAPL", "2023-05-01", 2, 1, "train", '{"mean_sentiment": 0.1}', "up", 0.01),
+            )
+            legacy_conn.commit()
+            legacy_conn.close()
+
+            conn = database.connect(db_path)
+            rows = conn.execute("SELECT * FROM training_examples").fetchall()
+
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["model_id"], "ProsusAI/finbert")
+            self.assertEqual(rows[0]["ticker"], "AAPL")
+            self.assertEqual(rows[0]["label"], "up")
+
+
+if __name__ == "__main__":
+    unittest.main()

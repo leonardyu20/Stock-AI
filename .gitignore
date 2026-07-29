@@ -1,5 +1,4 @@
-nasdaq_exteral_data*.csv
-fnspid_corpus.txt
+data/raw/
 __pycache__/
 .DS_Store
 models/

@@ -9,7 +9,7 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
 
 import config
-from .caches import SentimentCache
+from .sentiment_cache import SentimentCache
 
 
 class FinBertScorer:
