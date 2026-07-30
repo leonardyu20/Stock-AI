@@ -94,20 +94,31 @@ not a solved problem. See Section 7 for the full writeup, including a real
 bug this surfaced and fixed (`TrainingExampleStore.reconcile`).
 
 **Not yet done:** wiring any trained classifier into the live
-`SentimentPipeline`, which would be premature while nothing yet *beats*
-baselines (a tie doesn't count). **Decided as the next two steps** (Section
-8): (1) update Polygon article fetching to capture each article's own
-`tickers` tag and filter to articles naming the target stock plus **no more
-than one** other ticker -- a precise relevance signal instead of the current
-title-text proxy, cutting out the vaguest multi-company roundup articles;
-(2) expand the entire pipeline from a single stock to multiple stocks. **Step
-(1) is now implemented** (`news_client.py`, `database.py`, `article_cache.py`,
-`relevance.py`), **but has no effect yet on the current dataset** -- every
-cached article predates the `tickers` field, so it still falls back to the
-old title-text proxy until either new articles are fetched or the historical
-corpus is backfilled (Section 7's ticker-filtering session). Once step (2)
-also lands, **the first part of this project is considered complete and the
-sealed test block (Section 4) can finally be examined** -- see Section 8.
+`SentimentPipeline` -- still premature. **Both of the previously-decided next
+steps are now complete, with honest (negative) results.** (1) Ticker-count
+relevance filtering was finished: the historical corpus was backfilled with
+Polygon's `tickers` tag (~15 min live re-fetch), and a looser combined
+title+ticker-count rule was tried and found to measurably *hurt* accuracy, so
+the strict rule (target ticker plus no more than one other ticker) was kept
+instead -- accepting a handful of zero-article decision dates as a genuine
+"no idiosyncratic news that day" gap rather than force-including noise. (2)
+Multi-stock expansion and pooling: the pipeline now supports pooled
+training/evaluation across an arbitrary ticker list; all seven of the Big
+Seven (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA) were fetched, built, and
+evaluated both standalone and pooled. **Verdict: a well-replicated negative
+result.** Across every single-ticker and pooled configuration tested (AAPL
+alone, NVDA alone, 2-ticker pool, 3-ticker pool, full 7-ticker pool), nothing
+robustly beats the "always predict up" baseline -- the small nominal edges
+that do appear don't hold up (the full 7-ticker pool's +0.43pp XGBoost edge
+is smaller than an already-debunked 2-ticker "beat," and inconsistent
+per-ticker: 4 wins/3 losses against each ticker's own baseline). Polygon's
+own per-ticker `insights` sentiment was also tried as a candidate feature and
+reverted -- not for a signal-quality reason, but because Polygon only started
+generating it in mid-2024, leaving zero coverage in the locked training
+block. See Section 7 for the full writeup of both sessions. **With both
+decided next steps now closed out, the sealed test block (Section 4) still
+isn't touched** -- per Section 9, nothing has beaten the baseline it would
+need to clear first; see Section 8 for what's left.
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -446,22 +457,39 @@ would fail):
   `training_examples` row per trading day across the full locked date-block
   span; safe to run incrementally (dates without cached article coverage are
   silently skipped, not errored). Takes optional `model_name`, `lookback_days`,
-  `horizon_days` (CLI args or `main()` params) so the same script builds a
-  second, independently-keyed set of rows for a different sentiment model or
-  candidate window without touching any other combination's rows.
+  `horizon_days`, `ticker` (CLI args or `main()` params) so the same script
+  builds a second, independently-keyed set of rows for a different sentiment
+  model, candidate window, or ticker without touching any other
+  combination's rows -- `ticker` was a `main()` param from the start but only
+  gained a CLI arg in the multi-stock session (Section 7), closing a real gap
+  where every invocation had silently defaulted to `config.STOCK`.
 - **`fetch_articles.py`** — manually fetch-and-cache one `(ticker, start,
   end)` window of articles, always live (`run_mode="single"`) — the only way
   article data enters the cache now (see below).
+- **`backfill_article_tickers.py`** — one-off backfill: re-fetches every
+  cached article for a ticker, month by month (also doubles as that ticker's
+  *initial* historical fetch when adding a new ticker -- see the multi-stock
+  session, Section 7), live from Polygon, so `ArticleCache.store`'s `INSERT
+  OR REPLACE` overwrites each row with whatever fields `_parse_articles`
+  currently captures. Chunked with shared month boundaries (`fetch_articles.py`
+  pattern) and a 15s delay between chunks.
 - **`train_classifiers.py`** — fits and evaluates `LogisticRegression` and
   `XGBoost` on `training_examples`, drops "flat"-labeled rows (binary up/down
   task), compares against the baselines on identical validation dates via
   `BaselineEvaluator`, reports a confidence-bucketed accuracy breakdown
   (a descriptive calibration check, not a threshold-picking tool), and
   persists fitted models via `joblib` to `models/classifiers/` (filename
-  namespaced by `model_id` + lookback/horizon, so different models/windows'
-  fitted classifiers don't overwrite each other). Takes optional `model_id`,
-  `lookback_days`, `horizon_days` (CLI args) to select which rows to
-  train/evaluate on.
+  namespaced by `model_id` + tickers + lookback/horizon -- the tickers slug
+  was added in the multi-stock session after discovering it had been missing
+  entirely, so training on a second ticker had been silently overwriting the
+  first's saved model file). Takes optional `model_id`, `lookback_days`,
+  `horizon_days`, `tickers` (CLI args) to select which rows to train/evaluate
+  on; `tickers` accepts a comma-separated list to **pool** multiple tickers'
+  rows into one shared model (plain concatenation within the existing
+  date-based split -- see Section 7's multi-stock/pooling session for why
+  that's leakage-safe). `ticker` is deliberately not one of `FEATURE_KEYS`.
+  Prints a per-ticker accuracy breakdown and the distinct-date count
+  alongside the pooled numbers whenever more than one ticker is given.
 - **`search_lookback_horizon.py`** — redoes the lookback/horizon search
   properly: strictly scoped to train+validation (test excluded), locked grid
   (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}), via `GridSearchRunner`'s
@@ -502,11 +530,14 @@ the source layout: `test_time_windows.py`, `test_evaluation.py`,
 `test_news_client.py`, `test_decision_dates.py`, `test_baselines.py`,
 `test_grid_search.py`, `test_prices.py`, `test_dataset.py`, `test_database.py`,
 plus `test_aggregation.py` and `test_relevance.py` added in the
-confidence/relevance-filtering session below. 62 tests total, all passing
-(grew from 51 in the ticker-filtering session below: new coverage for the
+confidence/relevance-filtering session below. 63 tests total, all passing
+(grew from 51 in the ticker-filtering session: new coverage for the
 `articles.tickers` migration, `ArticleCache`'s round-trip of that column,
 `news_client.py` capturing it live, and `relevance.py`'s ticker-count filter
-plus its fallback to the title proxy).
+plus its fallback to the title proxy; briefly grew further in the
+insights-investigation session for the now-reverted `insights` field, then
+settled back to 63 once that was rolled back -- see Section 7's
+ticker-backfill/insights-investigation session).
 
 **`data/` folder** (miscellaneous/generated artifacts, organized by kind):
 - **`caches/`** — legacy JSON caches (`article_cache.json`,
@@ -933,6 +964,160 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
 - Whether the label itself (benchmark-relative return, or volatility instead
   of direction) is part of what's making this hard.
 
+### Implemented in the ticker-backfill / insights-investigation session
+
+- **Historical corpus backfilled with Polygon's `tickers` tag**
+  (`scripts/backfill_article_tickers.py`, ~15 min live re-fetch chunked by
+  month, 15s delay between chunks to stay under the rate limit). Rebuilt
+  `training_examples`: 493/502 for AAPL, 9 dates skipped where the
+  ticker-count filter left zero surviving articles. **Manually inspected all
+  9 of those days directly** rather than assuming the cause: every article
+  on every one of them was a multi-company listicle/roundup, and several
+  literally named "Apple" in the title while being tagged with 2+ other
+  tickers (e.g. *"Why Apple, Warner Bros. Discovery, and AMD Are No-Brainer
+  Buys Right Now"*) -- exactly the failure mode the ticker-count filter
+  exists to catch, that the old title-only proxy would have wrongly kept.
+- **A looser combined rule was tried and rejected.** Instead of the strict
+  `max_other_tickers=1` cutoff, articles tagged with up to 3 other tickers
+  were rescued *if the title also named the company*. This recovered all 9
+  zero-article days (mean articles/day 8.7 -> 10.8) but measurably hurt
+  accuracy: XGBoost fell to 49.39% (below the 54.27% baseline it had been
+  tying) instead of the strict rule's near-tie. **Reverted to the strict
+  single-threshold rule**, accepting the 9 zero-article days as a genuine
+  "no idiosyncratic company news that day" gap (several cluster around
+  Thanksgiving week, day-after-Christmas, late-August) rather than
+  force-including noisy multi-company content -- the same "skip a thin
+  window" precedent already established for empty article windows (Section
+  6, Phase 4).
+- **Investigated why logistic regression's accuracy dropped** (53.66% ->
+  45.68%) once the strict filter took effect, rather than just accepting the
+  number. Found: all 4 `FEATURE_KEYS` have near-zero correlation with the
+  label on the training set (|r| <= 0.12); 5-fold cross-validation *on the
+  training rows alone* swung from 46.2% to 69.2% depending on the held-out
+  fold (identical data, identical model) -- direct evidence the fitted
+  coefficients are capturing sampling noise, not a stable relationship. A
+  confusion-matrix breakdown showed the model's deviations from "always up"
+  were net wrong (21 right / 35 wrong on the days it disagreed with the
+  baseline), which mechanically explains the accuracy drop. XGBoost's
+  heavier regularization (`max_depth=2`, `reg_lambda=5.0`, subsampling) was
+  judged the reason it didn't show the same instability -- not because it
+  found real signal, but because it stays close to majority-class behavior
+  by construction on a small, weak-signal dataset.
+- **Polygon's `insights` field (its own per-ticker sentiment) was
+  implemented, then fully reverted.** Captured via `news_client.py` /
+  `database.py` / `article_cache.py` (mirroring the `tickers` field's
+  pattern), extracted via a new `pipeline/polygon_sentiment.py`, and
+  aggregated into a candidate `mean_polygon_sentiment` feature -- with tests
+  for all of it. **Before adding it to `FEATURE_KEYS`, checked its actual
+  coverage and found a disqualifying, structural fact**: Polygon only started
+  generating `insights` around July 2024 -- every article before that has an
+  empty list. Checked month-by-month: 0% coverage for all of 2023 through
+  June 2024, then a hard jump to near-100% from July 2024 on. Since the
+  locked training block is all of 2023, a classifier would have zero
+  examples to learn this feature from, and meaningful coverage only exists
+  in the tail of validation and inside the sealed test block -- not viable
+  under the current split, and evaluating it properly would mean touching
+  the sealed test block early. **Fully reverted** (schema, capture,
+  extraction module, aggregation feature, and tests all removed; confirmed
+  via the full test suite, back down to 63 tests). Documented here rather
+  than silently dropped, for the same reason FinMarBa was documented as
+  rejected earlier: a structural data-availability constraint, not a
+  tunable modeling choice -- worth revisiting once enough time passes for
+  Polygon's `insights` history to cover a full training block.
+
+### Implemented in the multi-stock expansion / pooling session
+
+- **`ticker` CLI arg added to `build_training_dataset.py` and
+  `train_classifiers.py`.** Both scripts' `main()` already accepted a
+  `ticker` parameter, but neither exposed it on the command line -- a real
+  gap, since every invocation had silently defaulted to `config.STOCK`
+  (AAPL) regardless of intent. Added as a trailing positional arg to both,
+  backward compatible with existing invocations.
+- **Historical corpora fetched for the remaining six of the Big Seven**
+  (`scripts/backfill_article_tickers.py TICKER`, ~15 min live re-fetch each):
+  NVDA, MSFT, GOOGL, AMZN, META, TSLA. `training_examples` built for each
+  under the locked window (built/502): NVDA 501, MSFT 488, GOOGL 446, AMZN
+  502, META 467, TSLA 496. Coverage varies a lot by ticker (GOOGL and META
+  notably thinner than the others) -- consistent with genuinely different
+  news volume per company, not a pipeline bug.
+- **NVDA evaluated standalone first**, before any pooling, to directly test
+  whether AAPL's near-tie was AAPL-specific or general: logistic_regression
+  57.29%, xgboost 52.76%, vs. a much stronger 58.29% always-up baseline
+  (NVDA's 2023-2024 AI rally makes "always up" an especially tough bar
+  there). Same qualitative story as AAPL: no beat.
+- **Cross-sectional pooling was investigated empirically before writing any
+  pooling code**, using AAPL+NVDA's already-built rows. Same-date feature
+  correlation across tickers was ~0 for every feature (article_count,
+  dispersion, recency-weighted sentiment, confidence, mean_sentiment all
+  |r| < 0.1) -- the strict per-company relevance filter already keeps each
+  ticker's features idiosyncratic to that company. But same-date label
+  agreement was 72% (both up or both down) -- expected, since large-cap tech
+  stocks share substantial market beta that these deliberately
+  company-specific features can't see. **Conclusion: pooling by simple
+  concatenation introduces no classic leakage** -- the train/validation/test
+  split boundary is date-based and already ticker-agnostic (`resolve_split`
+  doesn't look at ticker), so a given date lands in the same block for every
+  ticker, always. The real, remaining consideration is that same-date rows
+  across tickers aren't independent observations -- the effective sample
+  size of a pooled validation set is closer to the distinct-date count than
+  the raw row count.
+- **Pooled loading/training built into `train_classifiers.py`**: `tickers`
+  (plural) replaces `ticker`, accepting a comma-separated CLI list; rows are
+  loaded per ticker and concatenated within the existing date-based split
+  (no new leakage-handling machinery needed, per the finding above); `ticker`
+  is deliberately **not** a model feature, keeping the test honest -- a
+  model can't just memorize "this ticker skews up more" instead of using
+  sentiment; per-ticker accuracy breakdown printed alongside the pooled
+  number, for both the classifiers and the baselines; distinct-date count
+  printed alongside the pooled row count as the more honest effective-N.
+  Fixed a real latent bug found in the process: the saved `.joblib`
+  filename never included `ticker`, so training on NVDA had silently
+  overwritten AAPL's saved model file from an earlier run -- now namespaced
+  by a tickers slug.
+- **Results, tested incrementally rather than jumping straight to all
+  seven** (same `lookback_days=2`/`horizon_days=1`, `ProsusAI/finbert`):
+
+  | Pool | logistic_regression | xgboost | always_up baseline |
+  |---|---|---|---|
+  | AAPL + NVDA (2 tickers) | 57.06% (206/361) | 53.19% (192/361) | 56.51% (204/361) |
+  | + MSFT (3 tickers) | 55.40% (282/509) | 55.01% (280/509) | 57.37% (292/509) |
+  | + GOOGL, AMZN, META, TSLA (full 7) | 56.03% (660/1178) | 56.71% (668/1178) | 56.28% (663/1178) |
+
+  The 2-ticker pool showed logistic regression nominally beating baseline by
+  +0.55pp (206 vs. 204 correct) -- flagged at the time as likely noise, given
+  the effective-N caveat above and logistic regression's already-demonstrated
+  CV instability (previous subsection). **Adding a third ticker made the
+  apparent beat vanish** (55.40% vs. 57.37%), confirming that read directly
+  rather than just in theory. The full 7-ticker pool shows XGBoost nominally
+  ahead by +0.43pp (668 vs. 663) -- an even smaller margin than the
+  already-debunked 2-ticker case. Per-ticker breakdown against each ticker's
+  *own* baseline shows why this isn't a real signal either: XGBoost beats its
+  own ticker's baseline on 4/7 (MSFT, GOOGL, META, TSLA) and loses on 3/7
+  (AAPL, NVDA, AMZN) -- a scattered, inconsistent pattern, not a relationship
+  that shows up broadly. TSLA's largest single-ticker edge (+5.9pp) is well
+  within one standard error of sampling noise at n=186 (~3.7% SE on a
+  proportion).
+- **Verdict: a well-replicated negative result.** Across 2 standalone
+  single-ticker evaluations (AAPL, NVDA), a 2-ticker pool, a 3-ticker pool,
+  and the full 7-ticker Big Seven pool, nothing robustly beats "always
+  predict up." This is a materially stronger negative finding than the
+  original AAPL-only result, precisely because the same qualitative outcome
+  held up under deliberate stress-testing across genuinely different stocks
+  (including NVDA's and TSLA's very different volatility/drift regimes)
+  rather than resting on one ticker's idiosyncrasies.
+
+**Not yet implemented (current):**
+- A classifier that *beats* (not just ties, or nominally edges within noise)
+  the baselines, on any ticker or pool tested so far.
+- Polygon's `insights` field as a feature -- not "not yet implemented" so
+  much as **ruled out** for structural reasons (see above); would need
+  revisiting only once its historical coverage extends back far enough.
+- Whether the label itself (benchmark-relative return, or volatility instead
+  of direction) is part of what's making this hard -- the one candidate
+  explanation from Section 8 not yet tried.
+- Per Section 9, the sealed test block remains untouched -- correctly so,
+  since nothing has yet beaten the baseline it would need to clear first.
+
 ---
 
 ## 8. Immediate next steps, in order
@@ -973,57 +1158,63 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
    response is to report this honestly, not to keep tuning against the same
    validation number until something finally wins.
 9. ~~Tighten Polygon relevance filtering using the article's own `tickers`
-    tag.~~ **Code done, real effect still pending (Section 7's
-    ticker-filtering session).** `news_client.py`'s `_parse_articles` now
-    captures each article's `tickers` list (previously discarded);
-    `pipeline/relevance.py`'s `filter_relevant_articles` keeps an article if
-    it's tagged with the target stock **plus no more than one other
-    ticker**, falling back to the old title-text proxy when `tickers` is
-    unknown (`None`). **Caveat, not to be glossed over**: every article
-    already cached across the full train/validation/test history predates
-    this field, so the precise filter has zero effect on the current
-    `training_examples` dataset yet -- it only changes behavior for articles
-    fetched from here on. Backfilling the historical corpus (still the same
-    rate-limited full re-fetch judged not worth it earlier) is what would
-    actually let this filter change any existing training row.
-10. **Decided, not yet started: expand the entire pipeline from one stock to
-    multiple stocks.** Not just re-running the existing AAPL-only pipeline on
-    other tickers one at a time -- generalizing the pipeline itself (dataset
-    building, training, evaluation) to operate across a basket of stocks, to
-    test whether any sentiment→price relationship generalizes across tickers
-    rather than being AAPL-specific noise. Real engineering lift: `config.py`
-    is currently single-ticker-oriented (`STOCK`), and pooling multiple
-    tickers' rows introduces cross-sectional leakage risks (e.g. same-day
-    market-wide news moving several tickers at once) that need careful
-    handling, not just a naive concat of per-ticker datasets.
+    tag.~~ **Done.** Historical corpus backfilled with the `tickers` field;
+    a looser combined title+ticker-count rule was tried and found to hurt
+    accuracy (XGBoost fell to 49.39% vs. its 54.27% tie); reverted to the
+    strict rule (target ticker plus no more than one other), accepting 9
+    zero-article decision dates as a genuine data gap. See Section 7's
+    ticker-backfill/insights-investigation session for the full writeup,
+    including why logistic regression's accuracy moved (CV-instability,
+    not a real change in signal).
+10. ~~Expand the entire pipeline from one stock to multiple stocks.~~ **Done.**
+    All seven of the Big Seven (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA)
+    fetched, built, and evaluated -- both standalone and pooled. Pooling's
+    cross-sectional leakage question was resolved empirically rather than
+    just designed around in the abstract: same-date sentiment features
+    across tickers are uncorrelated (the relevance filter already keeps them
+    company-specific), but same-date labels agree 72% of the time (shared
+    market beta) -- meaning pooling by concatenation introduces no classic
+    leakage (the date-based split is already ticker-agnostic), but a pooled
+    validation set's effective sample size is closer to its distinct-date
+    count than its raw row count. See Section 7's multi-stock/pooling
+    session for the full incremental results (2, 3, then 7 tickers) and the
+    final verdict.
 11. Run once, at the very end, on the sealed test block. Report that number
-   as-is. **Not started — blocked on step 10 (multi-stock expansion) and on
-   deciding whether to backfill `tickers` historically (step 9's remaining
-   piece); once those land, the first part of this project is complete and
-   the sealed test block can finally be examined.**
+    as-is. **Still not started — correctly so.** Steps 9 and 10 are both
+    complete, but neither produced a classifier that beats "always predict
+    up": every single-ticker and pooled configuration tested lands at a tie,
+    a near-miss, or a nominal edge too small to trust (Section 7). Per
+    Section 9's guardrail, the sealed test block stays untouched until
+    something actually clears the baseline on validation -- "no beat found
+    across a well-tested basket of stocks" isn't itself a green light to
+    move on to test.
 
-**Context for why these two steps were chosen next:** three candidate
-explanations were already tried and ruled out one by one -- Stage 1
-sentiment-model quality, Stage 2 aggregation, and lookback/horizon window
-choice, none of which was "the" answer (Section 7). Two more levers were
-then tried together -- FinBERT's full probability distribution
-(`mean_confidence`) and a cheap article-title relevance filter -- and for
-the first time produced real movement: XGBoost now exactly *ties* the
-always-up baseline. That's progress, not resolution: a tie isn't a beat, and
-the title-only filter's ~72% article cut is a blunt, unvalidated tradeoff
-(Section 7's caveat). Steps 9 and 10 are the two next levers judged most
-likely to move past a tie: a precise per-article relevance signal (replacing
-the blunt title-text proxy -- code now in place, but not yet exercised on
-any existing training row since the historical corpus lacks the `tickers`
-tag it depends on), and testing whether the sentiment→price relationship
-holds beyond AAPL specifically. Not pursued for now: Polygon's own
-per-ticker `insights` sentiment as a second, independent sentiment source
-(still open, but a separate lever from ticker-count filtering); fetching
-even more article history to narrow the noise floor on the current small
-sample; and reconsidering the label itself (predicting AAPL's return
-*relative to* a benchmark like QQQ, rather than raw direction, given AAPL's
-strong 2023-2024 upward drift makes "always predict up" an unusually strong
-baseline to begin with).
+**Context for why these two steps were chosen, and what's left now that
+they're both done:** three candidate explanations were tried and ruled out
+early on -- Stage 1 sentiment-model quality, Stage 2 aggregation, and
+lookback/horizon window choice (Section 7). Two more levers (FinBERT's full
+probability distribution and a cheap title-based relevance filter) produced
+the first real movement: an exact XGBoost tie with baseline. Steps 9 and 10
+were the two levers judged most likely to move past that tie -- a precise
+per-article relevance signal, and testing generalization across tickers.
+Both are now done, and **neither moved the result past a tie**: the ticker-
+count filter, done properly (backfilled, strict threshold kept after the
+looser variant measurably hurt), reproduces essentially the same story as
+before; the multi-stock/pooling work replicated "no beat" across seven
+genuinely different stocks rather than finding it was an AAPL artifact.
+Polygon's own `insights` sentiment -- previously "not pursued for now" --
+was tried directly and **ruled out** for a structural reason (no historical
+coverage before mid-2024), not deferred by choice. **The one remaining
+untried lever from the original candidate list is reconsidering the label
+itself**: predicting a stock's return *relative to* a benchmark (e.g. QQQ),
+rather than raw direction, given that several of these stocks' strong
+2023-2024 drift makes "always predict up" an unusually strong baseline to
+begin with. That's the only thing left before either (a) trying that lever,
+or (b) concluding that, at this timescale and with this feature set,
+sentiment doesn't carry a robust directional edge for large-cap tech stocks
+-- and reporting that as the honest result of the validation phase, per
+Section 5's expectation that real results in this space often land
+unremarkably in the 52-56% range.
 
 ---
 

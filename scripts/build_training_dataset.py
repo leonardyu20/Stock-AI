@@ -17,7 +17,7 @@ before. Each example is saved as soon as it's built, so an interrupted run
 doesn't lose already-processed dates.
 
 Run:
-    python -m scripts.build_training_dataset [model_name] [lookback_days] [horizon_days]
+    python -m scripts.build_training_dataset [model_name] [lookback_days] [horizon_days] [ticker]
 
 model_name defaults to ProsusAI/finbert; pass e.g.
 models/finbert-finetuned-sentiment to build a second, independently-keyed set
@@ -25,7 +25,10 @@ of examples using the fine-tuned classifier instead, for comparison via
 train_classifiers.py. lookback_days/horizon_days default to
 config.LOOKBACK_DAYS/config.PREDICTION_HORIZON_DAYS (the locked window) --
 passing explicit values builds an independently-keyed set under a candidate
-window without silently changing the locked config default.
+window without silently changing the locked config default. ticker defaults
+to config.STOCK (AAPL) -- pass e.g. NVDA to build that ticker's examples
+under the same locked date-block span, independently keyed so it doesn't
+collide with any other ticker's rows.
 """
 
 import sys
@@ -99,4 +102,5 @@ if __name__ == "__main__":
     model_name = sys.argv[1] if len(sys.argv) > 1 else "ProsusAI/finbert"
     lookback_days = int(sys.argv[2]) if len(sys.argv) > 2 else None
     horizon_days = int(sys.argv[3]) if len(sys.argv) > 3 else None
-    main(model_name=model_name, lookback_days=lookback_days, horizon_days=horizon_days)
+    ticker = sys.argv[4] if len(sys.argv) > 4 else None
+    main(ticker=ticker, model_name=model_name, lookback_days=lookback_days, horizon_days=horizon_days)

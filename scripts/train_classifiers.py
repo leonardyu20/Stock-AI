@@ -20,7 +20,7 @@ Install once:
     pip install scikit-learn xgboost joblib
 
 Run:
-    python -m scripts.train_classifiers [model_id] [lookback_days] [horizon_days]
+    python -m scripts.train_classifiers [model_id] [lookback_days] [horizon_days] [tickers]
 
 model_id selects which sentiment scorer's training_examples rows to train on
 (defaults to ProsusAI/finbert); pass models/finbert-finetuned-sentiment to
@@ -28,6 +28,22 @@ evaluate the fine-tuned classifier's rows instead, once built via
 build_training_dataset.py. lookback_days/horizon_days default to the locked
 config values -- pass explicit values to evaluate a candidate window's rows
 (also built via build_training_dataset.py) without touching the config lock.
+tickers defaults to config.STOCK (AAPL) -- pass e.g. NVDA to train/evaluate on
+that ticker's rows instead, or a comma-separated list (e.g. AAPL,NVDA) to pool
+multiple tickers' rows into one shared model (each must already be built via
+build_training_dataset.py). Pooling is a plain concatenation within the
+existing date-based train/validation/test split -- see project_summary.md's
+pooling/cross-sectional session for why that's leakage-safe (the split
+boundary is date-based and ticker-agnostic already) and for the one real
+caveat it doesn't remove: same-date rows across tickers are correlated in
+outcome via shared market beta (~72% same-direction agreement, empirically,
+between AAPL and NVDA), even though their sentiment features aren't. So a
+pooled validation accuracy is reported alongside the distinct-date count, a
+more honest effective sample size than the raw pooled row count. `ticker` is
+deliberately NOT one of FEATURE_KEYS -- keeping the feature set ticker-
+agnostic is what makes this a real test of whether the sentiment->price
+relationship generalizes, rather than letting the model just memorize which
+ticker tends to go up more.
 """
 
 import os
@@ -111,22 +127,43 @@ def _confidence_buckets(model, X, usable_rows, n_bins=4):
     return results
 
 
-def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/finbert"):
-    ticker = ticker or config.STOCK
+def _normalize_tickers(tickers):
+    if not tickers:
+        return [config.STOCK]
+    if isinstance(tickers, str):
+        return [tickers]
+    return list(tickers)
+
+
+def main(tickers=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/finbert"):
+    tickers = _normalize_tickers(tickers)
     lookback_days = lookback_days or config.LOOKBACK_DAYS
     horizon_days = horizon_days or config.PREDICTION_HORIZON_DAYS
-    print(f"Training on training_examples rows built with model_id={model_id}")
+    pooled = len(tickers) > 1
+    print(f"Training on training_examples rows built with model_id={model_id}, tickers={tickers}")
 
     store = TrainingExampleStore()
-    train_rows = store.load(ticker=ticker, split="train", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
-    validation_rows = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
+    train_rows = []
+    validation_rows = []
+    for ticker in tickers:
+        ticker_train = store.load(ticker=ticker, split="train", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
+        ticker_validation = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
+        print(f"  {ticker}: {len(ticker_train)} train rows, {len(ticker_validation)} validation rows")
+        train_rows += ticker_train
+        validation_rows += ticker_validation
 
     X_train, y_train, _, train_dropped = _rows_to_xy(train_rows)
     X_validation, y_validation, validation_usable_rows, validation_dropped = _rows_to_xy(validation_rows)
-    validation_dates = [row["decision_date"] for row in validation_usable_rows]
 
     print(f"Training rows: {len(X_train)} usable ({train_dropped} 'flat' dropped)")
     print(f"Validation rows: {len(X_validation)} usable ({validation_dropped} 'flat' dropped)")
+    if pooled:
+        # Same-date rows across tickers are correlated in outcome via shared
+        # market beta even though their sentiment features aren't (see this
+        # script's docstring) -- the distinct-date count is a more honest
+        # effective sample size than the raw pooled row count.
+        distinct_dates = len({row["decision_date"] for row in validation_usable_rows})
+        print(f"  ({distinct_dates} distinct validation dates across {len(tickers)} tickers -- see docstring on pooling)")
 
     if not X_train or not X_validation:
         print("Not enough usable rows to train/evaluate. Run build_training_dataset.py first.")
@@ -134,8 +171,8 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/
 
     models = {
         "logistic_regression": LogisticRegression(),
-        # Small N (~100-200 rows) and only 2 features -- kept shallow and
-        # regularized so it doesn't just memorize noise.
+        # Small N (~100-200 rows per ticker) and only 4 features -- kept
+        # shallow and regularized so it doesn't just memorize noise.
         "xgboost": XGBClassifier(
             max_depth=2,
             n_estimators=50,
@@ -148,6 +185,7 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/
     }
 
     model_id_slug = re.sub(r"[^A-Za-z0-9]+", "_", model_id).strip("_")
+    tickers_slug = "_".join(tickers)
     os.makedirs("models/classifiers", exist_ok=True)
 
     print("\nModel results on validation split:")
@@ -156,7 +194,15 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/
         classifier = TrainedClassifier(model, FEATURE_KEYS)
         summary = _evaluate(classifier, validation_rows)
         print(f"  {name:20s}: {summary['success_rate']:.2%} ({summary['successes']}/{summary['total']})")
-        joblib.dump(model, f"models/classifiers/{name}_{model_id_slug}_lb{lookback_days}_hz{horizon_days}.joblib")
+        if pooled:
+            for ticker in tickers:
+                ticker_rows = [row for row in validation_rows if row["ticker"] == ticker]
+                ticker_summary = _evaluate(classifier, ticker_rows)
+                print(
+                    f"    {ticker:6s}: {ticker_summary['success_rate']:.2%} "
+                    f"({ticker_summary['successes']}/{ticker_summary['total']})"
+                )
+        joblib.dump(model, f"models/classifiers/{name}_{model_id_slug}_{tickers_slug}_lb{lookback_days}_hz{horizon_days}.joblib")
 
     print("\nBaseline results on the same validation dates:")
     baseline_evaluator = BaselineEvaluator()
@@ -165,8 +211,15 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/
         ("always_up", AlwaysUpBaseline()),
         ("momentum", MomentumBaseline()),
     ]:
-        summary = baseline_evaluator.evaluate(baseline, ticker, validation_dates, horizon_days=horizon_days)
-        print(f"  {name:20s}: {summary['success_rate']:.2%} ({summary['success_count']}/{summary['sample_count']})")
+        total_successes = 0
+        total_sample = 0
+        for ticker in tickers:
+            ticker_dates = [row["decision_date"] for row in validation_usable_rows if row["ticker"] == ticker]
+            summary = baseline_evaluator.evaluate(baseline, ticker, ticker_dates, horizon_days=horizon_days)
+            total_successes += summary["success_count"]
+            total_sample += summary["sample_count"]
+        rate = (total_successes / total_sample) if total_sample else 0.0
+        print(f"  {name:20s}: {rate:.2%} ({total_successes}/{total_sample})")
 
     print("\nAccuracy by confidence bucket (low to high confidence; diagnostic only, see docstring):")
     for name, model in models.items():
@@ -182,4 +235,5 @@ if __name__ == "__main__":
     model_id = sys.argv[1] if len(sys.argv) > 1 else "ProsusAI/finbert"
     lookback_days = int(sys.argv[2]) if len(sys.argv) > 2 else None
     horizon_days = int(sys.argv[3]) if len(sys.argv) > 3 else None
-    main(model_id=model_id, lookback_days=lookback_days, horizon_days=horizon_days)
+    tickers = sys.argv[4].split(",") if len(sys.argv) > 4 else None
+    main(tickers=tickers, model_id=model_id, lookback_days=lookback_days, horizon_days=horizon_days)
