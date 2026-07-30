@@ -106,5 +106,6 @@ class PolygonNewsClient:
                 "time": t,
                 "title": item.get("title", "") or "",
                 "description": item.get("description", "") or "",
+                "tickers": item.get("tickers", []),  # every ticker Polygon tags this article with
             })
         return articles

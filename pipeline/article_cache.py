@@ -2,6 +2,7 @@
 SQLite-backed cache for Polygon article metadata.
 """
 
+import json
 from datetime import datetime, timezone
 
 import database
@@ -14,11 +15,18 @@ def _row_to_article(row):
         time_value = datetime.fromisoformat(time_value)
         if time_value.tzinfo is None:
             time_value = time_value.replace(tzinfo=timezone.utc)
+    # NULL means this article was cached before Polygon's tickers tag was
+    # captured -- pipeline.relevance treats that as "unknown" and falls back
+    # to its title-text proxy, rather than treating it as "tagged with
+    # nothing" (which would wrongly exclude every pre-existing article).
+    tickers_value = row["tickers"]
+    tickers = json.loads(tickers_value) if tickers_value is not None else None
     return {
         "id": row["id"],
         "time": time_value,
         "title": row["title"],
         "description": row["description"],
+        "tickers": tickers,
     }
 
 
@@ -53,7 +61,7 @@ class ArticleCache:
             return None
 
         rows = self.conn.execute(
-            "SELECT id, time, title, description FROM articles "
+            "SELECT id, time, title, description, tickers FROM articles "
             "WHERE ticker = ? AND (time IS NULL OR (time >= ? AND time <= ?))",
             (ticker, start_dt.isoformat(), end_dt.isoformat()),
         ).fetchall()
@@ -98,10 +106,16 @@ class ArticleCache:
             time_value = article.get("time")
             if isinstance(time_value, datetime):
                 time_value = time_value.isoformat()
-            rows.append((article_id, ticker, time_value, article.get("title", ""), article.get("description", "")))
+            tickers = article.get("tickers")
+            tickers_value = json.dumps(tickers) if tickers is not None else None
+            rows.append((
+                article_id, ticker, time_value, article.get("title", ""),
+                article.get("description", ""), tickers_value,
+            ))
 
         self.conn.executemany(
-            "INSERT OR REPLACE INTO articles (id, ticker, time, title, description) VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO articles (id, ticker, time, title, description, tickers) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             rows,
         )
         self.conn.commit()

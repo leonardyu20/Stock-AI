@@ -45,5 +45,38 @@ class TrainingExamplesMigrationTests(unittest.TestCase):
             self.assertEqual(rows[0]["label"], "up")
 
 
+class ArticlesTickersMigrationTests(unittest.TestCase):
+    def test_articles_migration_adds_nullable_tickers_column(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "legacy.db")
+
+            # Simulate a database created before the tickers column existed.
+            legacy_conn = sqlite3.connect(db_path)
+            legacy_conn.execute(
+                """
+                CREATE TABLE articles (
+                    id TEXT PRIMARY KEY,
+                    ticker TEXT NOT NULL,
+                    time TEXT,
+                    title TEXT,
+                    description TEXT
+                )
+                """
+            )
+            legacy_conn.execute(
+                "INSERT INTO articles VALUES (?, ?, ?, ?, ?)",
+                ("a1", "AAPL", "2023-05-01T00:00:00+00:00", "t", "d"),
+            )
+            legacy_conn.commit()
+            legacy_conn.close()
+
+            conn = database.connect(db_path)
+            rows = conn.execute("SELECT * FROM articles").fetchall()
+
+            self.assertEqual(len(rows), 1)
+            self.assertIsNone(rows[0]["tickers"])
+            self.assertEqual(rows[0]["id"], "a1")
+
+
 if __name__ == "__main__":
     unittest.main()

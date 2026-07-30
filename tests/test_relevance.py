@@ -64,6 +64,74 @@ class FilterRelevantArticlesTests(unittest.TestCase):
 
         self.assertEqual([a["id"] for a in filter_relevant_articles(articles, "XYZ")], ["a1"])
 
+    def test_prefers_tickers_tag_over_title_when_present(self):
+        # A title that wouldn't match the text proxy at all should still be
+        # kept if Polygon's own tickers tag names the target.
+        articles = [
+            {"id": "a1", "title": "Q3 roundup", "description": "d", "tickers": ["AAPL"]},
+        ]
+
+        self.assertEqual([a["id"] for a in filter_relevant_articles(articles, "AAPL")], ["a1"])
+
+    def test_tickers_tag_drops_article_not_tagged_with_target(self):
+        articles = [
+            {"id": "a1", "title": "Apple unveils new iPhone lineup", "description": "d", "tickers": ["MSFT"]},
+        ]
+
+        self.assertEqual(filter_relevant_articles(articles, "AAPL"), [])
+
+    def test_tickers_tag_keeps_article_with_one_other_ticker(self):
+        articles = [
+            {"id": "a1", "title": "t", "description": "d", "tickers": ["AAPL", "MSFT"]},
+        ]
+
+        self.assertEqual([a["id"] for a in filter_relevant_articles(articles, "AAPL")], ["a1"])
+
+    def test_tickers_tag_drops_article_with_more_than_one_other_ticker(self):
+        articles = [
+            {"id": "a1", "title": "t", "description": "d", "tickers": ["AAPL", "MSFT", "GOOGL"]},
+        ]
+
+        self.assertEqual(filter_relevant_articles(articles, "AAPL"), [])
+
+    def test_max_other_tickers_is_configurable(self):
+        articles = [
+            {"id": "a1", "title": "t", "description": "d", "tickers": ["AAPL", "MSFT", "GOOGL"]},
+        ]
+
+        self.assertEqual(
+            [a["id"] for a in filter_relevant_articles(articles, "AAPL", max_other_tickers=2)],
+            ["a1"],
+        )
+
+    def test_title_match_does_not_rescue_article_beyond_max_other_tickers(self):
+        # A title-rescue for articles beyond max_other_tickers was tried and
+        # rejected (see module docstring) -- title match alone must not save
+        # an article the strict ticker-count rule would otherwise drop.
+        articles = [
+            {"id": "a1", "title": "Should You Buy Apple (AAPL) Stock?", "description": "d",
+             "tickers": ["AAPL", "HPQ", "DELL", "LNVGY"]},
+        ]
+
+        self.assertEqual(filter_relevant_articles(articles, "AAPL"), [])
+
+    def test_tickers_tag_matching_is_case_insensitive(self):
+        articles = [
+            {"id": "a1", "title": "t", "description": "d", "tickers": ["aapl"]},
+        ]
+
+        self.assertEqual([a["id"] for a in filter_relevant_articles(articles, "AAPL")], ["a1"])
+
+    def test_falls_back_to_title_proxy_when_tickers_is_none(self):
+        # tickers is None (not just missing/empty) means this article was
+        # cached before the tickers tag was captured -- must fall back to
+        # the title proxy rather than being dropped outright.
+        articles = [
+            {"id": "a1", "title": "Apple unveils new iPhone lineup", "description": "d", "tickers": None},
+        ]
+
+        self.assertEqual([a["id"] for a in filter_relevant_articles(articles, "AAPL")], ["a1"])
+
 
 if __name__ == "__main__":
     unittest.main()

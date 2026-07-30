@@ -47,6 +47,14 @@ class SentimentAggregator:
         mean_sentiment can't see: a 0.9/0.05/0.05 split and a barely-decided
         0.5/0.45/0.05 split produce the same mean_sentiment contribution but
         very different confidence.
+
+    A Polygon-native sentiment feature (mean_polygon_sentiment, from
+    Polygon's per-article `insights` field) was tried and reverted: Polygon
+    only started generating `insights` around mid-2024, so the locked
+    training block (all of 2023) has zero coverage -- there's nothing for a
+    classifier to learn from, and evaluating it would mean reaching into the
+    sealed test block early. Not viable under the current date-block split;
+    worth revisiting once enough time passes for full-block coverage.
     """
 
     def aggregate(self, scored_articles, reference_time):

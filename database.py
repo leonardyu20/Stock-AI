@@ -43,7 +43,8 @@ def _init_schema(conn):
             ticker TEXT NOT NULL,
             time TEXT,
             title TEXT,
-            description TEXT
+            description TEXT,
+            tickers TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_articles_ticker_time ON articles (ticker, time);
 
@@ -96,6 +97,25 @@ def _init_schema(conn):
     conn.commit()
     _migrate_training_examples_model_id(conn)
     _migrate_sentiment_scores_add_probability_columns(conn)
+    _migrate_articles_add_tickers_column(conn)
+
+
+def _migrate_articles_add_tickers_column(conn):
+    """Adds a nullable tickers column to articles for databases created
+    before Polygon's per-article tickers tag was captured (previously
+    discarded by _parse_articles). Existing rows are left with a NULL
+    tickers value rather than backfilled -- the raw field was never
+    persisted, so there's nothing to backfill from without re-fetching live.
+    pipeline.relevance treats a NULL tickers value as "unknown" and falls
+    back to its older title-text proxy for that article, rather than
+    silently excluding every pre-existing article.
+    """
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(articles)").fetchall()]
+    if "tickers" in columns:
+        return
+
+    conn.execute("ALTER TABLE articles ADD COLUMN tickers TEXT")
+    conn.commit()
 
 
 def _migrate_sentiment_scores_add_probability_columns(conn):

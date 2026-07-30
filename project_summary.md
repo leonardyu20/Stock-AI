@@ -95,10 +95,19 @@ bug this surfaced and fixed (`TrainingExampleStore.reconcile`).
 
 **Not yet done:** wiring any trained classifier into the live
 `SentimentPipeline`, which would be premature while nothing yet *beats*
-baselines (a tie doesn't count); and the deeper open question -- whether
-expanding beyond a single stock, using Polygon's own per-ticker `insights`
-sentiment, or something more fundamental about the sentiment→price
-relationship at this timescale, is the real next lever (see Section 8).
+baselines (a tie doesn't count). **Decided as the next two steps** (Section
+8): (1) update Polygon article fetching to capture each article's own
+`tickers` tag and filter to articles naming the target stock plus **no more
+than one** other ticker -- a precise relevance signal instead of the current
+title-text proxy, cutting out the vaguest multi-company roundup articles;
+(2) expand the entire pipeline from a single stock to multiple stocks. **Step
+(1) is now implemented** (`news_client.py`, `database.py`, `article_cache.py`,
+`relevance.py`), **but has no effect yet on the current dataset** -- every
+cached article predates the `tickers` field, so it still falls back to the
+old title-text proxy until either new articles are fetched or the historical
+corpus is backfilled (Section 7's ticker-filtering session). Once step (2)
+also lands, **the first part of this project is considered complete and the
+sealed test block (Section 4) can finally be examined** -- see Section 8.
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -304,7 +313,11 @@ folders by purpose (`prices/`, `pipeline/`, `scripts/`, `tests/`, `data/`).
   in-place via `_migrate_sentiment_scores_add_probability_columns`, added
   as plain `ADD COLUMN`s since the primary key doesn't change) -- legacy
   rows with `NULL` probabilities are treated as incomplete and re-scored
-  naturally on next use (see `SentimentCache` below).
+  naturally on next use (see `SentimentCache` below). `articles` similarly
+  carries a nullable `tickers` column (migrated in-place via
+  `_migrate_articles_add_tickers_column`), JSON-encoding Polygon's per-article
+  `tickers` tag -- `NULL` means this row predates that field being captured,
+  not "tagged with nothing" (see `relevance.py` below).
 - **`main.py`** — the live-pipeline CLI entrypoint: wires the scorer/news
   client/pipeline together for a single run, dispatches to single-date,
   multi-date, or grid-search evaluation, and reports baseline comparisons.
@@ -332,7 +345,9 @@ demo script):
 **`pipeline/` package:**
 - **`time_windows.py`** — `build_polygon_window_bounds`, `resolve_news_window`.
 - **`article_cache.py`** — `ArticleCache` (articles plus the
-  `fetched_article_windows` coverage ledger).
+  `fetched_article_windows` coverage ledger). Round-trips the `tickers`
+  column as a JSON-encoded list (`None` for rows fetched before this field
+  was captured, not an empty list).
 - **`sentiment_cache.py`** — `SentimentCache` (scores keyed by
   `(article_id, model_id)`, so scoring with a different/fine-tuned model
   never silently collides with an old model's cached score). Split from
@@ -346,18 +361,21 @@ demo script):
   story (same publish date + normalized title, first-seen wins) before
   scoring/aggregation. Deliberately simple exact-match keying, not fuzzy
   matching.
-- **`relevance.py`** — `filter_relevant_articles`: keeps only articles whose
-  *title* names the ticker's company (word-boundary match against a small
-  `TICKER_ALIASES` map, falling back to the bare ticker symbol for unmapped
-  tickers). A cheap proxy for "is this article actually about the ticker,"
-  usable on already-cached data -- Polygon's own per-article `tickers` tag
-  would be the precise signal, but was never captured by `_parse_articles`
-  on any article fetched so far, and backfilling it means re-fetching the
-  whole historical corpus (not done; see the confidence/relevance session
-  below).
+- **`relevance.py`** — `filter_relevant_articles(articles, ticker,
+  max_other_tickers=1)`: prefers Polygon's own per-article `tickers` tag when
+  present -- keeps an article if it's tagged with the target ticker plus no
+  more than `max_other_tickers` other tickers, screening out vague
+  multi-company roundups a title match alone can't distinguish from genuine
+  single/dual-company news. Falls back to the older title-text proxy
+  (word-boundary match against a small `TICKER_ALIASES` map, falling back
+  further to the bare ticker symbol for unmapped tickers) for any article
+  whose `tickers` is `None` -- fetched before Polygon's tag was captured (see
+  the ticker-filtering session below for why this matters: it's every
+  article cached before this session).
 - **`news_client.py`** — `PolygonNewsClient` (Stage A); live fetches follow
   Polygon's `next_url` pagination cursor instead of reading only the first
-  page of results.
+  page of results, and `_parse_articles` now captures each article's
+  `tickers` tag (previously discarded).
 - **`sentiment_scorer.py`** — `FinBertScorer` (Stage B). Takes a `model_name`
   (defaults to `ProsusAI/finbert`) so any checkpoint -- including the
   fine-tuned one below -- can share this code path; reads the model's own
@@ -484,7 +502,11 @@ the source layout: `test_time_windows.py`, `test_evaluation.py`,
 `test_news_client.py`, `test_decision_dates.py`, `test_baselines.py`,
 `test_grid_search.py`, `test_prices.py`, `test_dataset.py`, `test_database.py`,
 plus `test_aggregation.py` and `test_relevance.py` added in the
-confidence/relevance-filtering session below. 51 tests total, all passing.
+confidence/relevance-filtering session below. 62 tests total, all passing
+(grew from 51 in the ticker-filtering session below: new coverage for the
+`articles.tickers` migration, `ArticleCache`'s round-trip of that column,
+`news_client.py` capturing it live, and `relevance.py`'s ticker-count filter
+plus its fallback to the title proxy).
 
 **`data/` folder** (miscellaneous/generated artifacts, organized by kind):
 - **`caches/`** — legacy JSON caches (`article_cache.json`,
@@ -864,6 +886,53 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
   very different sentiment source (Polygon's own per-ticker sentiment) to
   compare against FinBERT.
 
+### Implemented in the ticker-filtering session
+
+- **Polygon's per-article `tickers` tag is now captured**, closing the gap
+  flagged in the previous session. `news_client.py`'s `_parse_articles` reads
+  `item["tickers"]` (previously discarded); `database.py` adds a nullable
+  `tickers` column to `articles` (`_migrate_articles_add_tickers_column`,
+  a plain `ADD COLUMN` migration, same shape as the earlier
+  `sentiment_scores` probability-column migration); `article_cache.py`
+  JSON-encodes/decodes it on `store()`/`get_window()`.
+- **`relevance.py`'s `filter_relevant_articles` now takes a
+  `max_other_tickers` parameter (default 1)** and prefers the precise
+  signal when available: an article is kept if Polygon tagged it with the
+  target ticker plus no more than `max_other_tickers` other tickers --
+  screening out vague multi-company roundups (e.g. tagged with five-plus
+  tickers) that the old title-text proxy couldn't distinguish from genuine
+  single/dual-company news. For any article whose `tickers` is `None` (not
+  an empty list -- see below), it falls back to the exact same title-text
+  proxy as before, so behavior for those articles is unchanged.
+- **Important, honestly-reported caveat: this has no effect on the current
+  training dataset yet.** Every article already cached across the full
+  train/validation/test history (all 502 trading days) was fetched *before*
+  this session, so its `tickers` column is `NULL` for all of it --
+  `filter_relevant_articles` falls back to the identical title-text proxy
+  for every one of those rows. Rebuilding `training_examples` right now
+  would reproduce the exact same 54.27% XGBoost tie already recorded in the
+  previous session, not a new number. This session is pure infrastructure:
+  the ticker-count filter only takes effect for articles fetched going
+  forward (or if the historical corpus is later backfilled -- still the
+  same rate-limited full re-fetch judged not worth it yet, unchanged from
+  the previous session's assessment).
+- Test suite grew from 51 to 62 (new migration test in `test_database.py`,
+  round-trip tests in `test_article_cache.py`, a live-capture test in
+  `test_news_client.py`, and ticker-count filter tests -- including the
+  `None`-fallback path -- in `test_relevance.py`). All passing.
+
+**Not yet implemented (current):**
+- A classifier that *beats* (not just ties) the baselines.
+- Backfilling `tickers` on the historical corpus, so the new precise filter
+  actually changes any existing training row (currently affects only
+  newly-fetched articles).
+- Polygon's `insights` field (its own per-ticker sentiment) -- still
+  uncaptured; a separate lever from ticker-count filtering.
+- Expanding the pipeline beyond a single stock (AAPL) -- Section 8's other
+  decided next step, not yet started.
+- Whether the label itself (benchmark-relative return, or volatility instead
+  of direction) is part of what's making this hard.
+
 ---
 
 ## 8. Immediate next steps, in order
@@ -903,35 +972,58 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
    on the full validation split (Section 7). Per Section 9, the correct
    response is to report this honestly, not to keep tuning against the same
    validation number until something finally wins.
-9. Run once, at the very end, on the sealed test block. Report that number
-   as-is. **Not started — correctly so, since no candidate model yet beats
-   the baselines it would need to clear first.**
+9. ~~Tighten Polygon relevance filtering using the article's own `tickers`
+    tag.~~ **Code done, real effect still pending (Section 7's
+    ticker-filtering session).** `news_client.py`'s `_parse_articles` now
+    captures each article's `tickers` list (previously discarded);
+    `pipeline/relevance.py`'s `filter_relevant_articles` keeps an article if
+    it's tagged with the target stock **plus no more than one other
+    ticker**, falling back to the old title-text proxy when `tickers` is
+    unknown (`None`). **Caveat, not to be glossed over**: every article
+    already cached across the full train/validation/test history predates
+    this field, so the precise filter has zero effect on the current
+    `training_examples` dataset yet -- it only changes behavior for articles
+    fetched from here on. Backfilling the historical corpus (still the same
+    rate-limited full re-fetch judged not worth it earlier) is what would
+    actually let this filter change any existing training row.
+10. **Decided, not yet started: expand the entire pipeline from one stock to
+    multiple stocks.** Not just re-running the existing AAPL-only pipeline on
+    other tickers one at a time -- generalizing the pipeline itself (dataset
+    building, training, evaluation) to operate across a basket of stocks, to
+    test whether any sentiment→price relationship generalizes across tickers
+    rather than being AAPL-specific noise. Real engineering lift: `config.py`
+    is currently single-ticker-oriented (`STOCK`), and pooling multiple
+    tickers' rows introduces cross-sectional leakage risks (e.g. same-day
+    market-wide news moving several tickers at once) that need careful
+    handling, not just a naive concat of per-ticker datasets.
+11. Run once, at the very end, on the sealed test block. Report that number
+   as-is. **Not started — blocked on step 10 (multi-stock expansion) and on
+   deciding whether to backfill `tickers` historically (step 9's remaining
+   piece); once those land, the first part of this project is complete and
+   the sealed test block can finally be examined.**
 
-**Open, undecided next direction** (no single "right" next step chosen yet):
-three candidate explanations were tried and ruled out one by one -- Stage 1
+**Context for why these two steps were chosen next:** three candidate
+explanations were already tried and ruled out one by one -- Stage 1
 sentiment-model quality, Stage 2 aggregation, and lookback/horizon window
 choice, none of which was "the" answer (Section 7). Two more levers were
 then tried together -- FinBERT's full probability distribution
-(`mean_confidence`) and article-title relevance filtering -- and for the
-first time produced real movement: XGBoost now exactly *ties* the always-up
-baseline. That's progress, not resolution: a tie isn't a beat, and the
-relevance filter's ~72% article cut is a blunt, unvalidated tradeoff (Section
-7's caveat). Immediate next steps worth prioritizing: (a) properly capture
-Polygon's own `tickers`/`insights` fields for a precise relevance signal
-(and a second, independent sentiment source) instead of the current
-title-text proxy; (b) see whether the tie survives on the sealed test block
-eventually, once/if a real beat is found on validation first -- not yet,
-per Section 9's "touch test exactly once" guardrail. Still-open, not yet
-attempted: **expanding beyond a single stock** (pooling training examples
-across a small basket of related large-caps, to test whether any
-sentiment→price relationship generalizes across tickers rather than being
-AAPL-specific noise -- real engineering lift, since `config.py` is currently
-single-ticker-oriented, and introduces cross-sectional leakage risks that
-would need careful handling); fetching even more article history to narrow
-the noise floor on the current small sample; or reconsidering the label
-itself (predicting AAPL's return *relative to* a benchmark like QQQ, rather
-than raw direction, given AAPL's strong 2023-2024 upward drift makes "always
-predict up" an unusually strong baseline to begin with).
+(`mean_confidence`) and a cheap article-title relevance filter -- and for
+the first time produced real movement: XGBoost now exactly *ties* the
+always-up baseline. That's progress, not resolution: a tie isn't a beat, and
+the title-only filter's ~72% article cut is a blunt, unvalidated tradeoff
+(Section 7's caveat). Steps 9 and 10 are the two next levers judged most
+likely to move past a tie: a precise per-article relevance signal (replacing
+the blunt title-text proxy -- code now in place, but not yet exercised on
+any existing training row since the historical corpus lacks the `tickers`
+tag it depends on), and testing whether the sentiment→price relationship
+holds beyond AAPL specifically. Not pursued for now: Polygon's own
+per-ticker `insights` sentiment as a second, independent sentiment source
+(still open, but a separate lever from ticker-count filtering); fetching
+even more article history to narrow the noise floor on the current small
+sample; and reconsidering the label itself (predicting AAPL's return
+*relative to* a benchmark like QQQ, rather than raw direction, given AAPL's
+strong 2023-2024 upward drift makes "always predict up" an unusually strong
+baseline to begin with).
 
 ---
 

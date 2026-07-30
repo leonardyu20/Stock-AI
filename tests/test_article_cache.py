@@ -50,6 +50,32 @@ class ArticleCacheTests(unittest.TestCase):
             # articles were primed in monthly chunks.
             self.assertIsNotNone(article_cache.get_window("AAPL", "2023-01-25", "2023-02-05"))
 
+    def test_stores_and_round_trips_the_tickers_tag(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            article_cache.store("AAPL", [
+                {"id": "a1", "time": None, "title": "t", "description": "d", "tickers": ["AAPL", "MSFT"]},
+            ])
+            article_cache.record_fetch("AAPL", "2023-01-01", "2023-01-01")
+
+            articles = article_cache.get_window("AAPL", "2023-01-01", "2023-01-01")
+
+            self.assertEqual(articles[0]["tickers"], ["AAPL", "MSFT"])
+
+    def test_missing_tickers_round_trips_as_none_not_empty_list(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            # No "tickers" key at all -- simulates an article stored before
+            # this field was captured.
+            article_cache.store("AAPL", [{"id": "a1", "time": None, "title": "t", "description": "d"}])
+            article_cache.record_fetch("AAPL", "2023-01-01", "2023-01-01")
+
+            articles = article_cache.get_window("AAPL", "2023-01-01", "2023-01-01")
+
+            self.assertIsNone(articles[0]["tickers"])
+
 
 if __name__ == "__main__":
     unittest.main()

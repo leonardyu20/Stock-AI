@@ -22,7 +22,7 @@ class PolygonNewsClientTests(unittest.TestCase):
                 client = PolygonNewsClient("fake-key", cache_path=cache_path)
                 articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="multi")
 
-            self.assertEqual(articles, cached_articles)
+            self.assertEqual(articles, [{**cached_articles[0], "tickers": None}])
 
     def test_fetch_polygon_articles_reuses_articles_by_timestamp_without_window_key(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -99,6 +99,27 @@ class PolygonNewsClientTests(unittest.TestCase):
 
             self.assertEqual([article["id"] for article in articles], ["fresh"])
             self.assertEqual(requests_get.call_count, 1)
+
+    def test_fetch_live_captures_the_tickers_tag(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+
+            with patch("pipeline.news_client.requests.get") as requests_get:
+                requests_get.return_value.raise_for_status.return_value = None
+                requests_get.return_value.json.return_value = {
+                    "results": [{
+                        "id": "fresh",
+                        "published_utc": "2026-06-03T04:00:00Z",
+                        "title": "fresh",
+                        "description": "body",
+                        "tickers": ["NVDA", "MSFT"],
+                    }],
+                }
+
+                client = PolygonNewsClient("fake-key", cache_path=cache_path)
+                articles = client.fetch("NVDA", "2026-06-03", "2026-06-03", run_mode="single")
+
+            self.assertEqual(articles[0]["tickers"], ["NVDA", "MSFT"])
 
     def test_fetch_polygon_articles_skips_live_api_calls_in_multi_mode_when_cache_is_empty(self):
         with tempfile.TemporaryDirectory() as temp_dir:
