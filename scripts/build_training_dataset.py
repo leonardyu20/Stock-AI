@@ -69,16 +69,23 @@ def main(ticker=None, lookback_days=None, horizon_days=None, model_name="ProsusA
 
     counts = {}
     built = 0
+    successful_dates = []
     for index, decision_date in enumerate(decision_dates, start=1):
         example = builder.build_example(ticker, decision_date, lookback_days, horizon_days)
         if example is not None:
             store.save(example)
             built += 1
+            successful_dates.append(decision_date)
             split = resolve_split(decision_date)
             counts[split] = counts.get(split, 0) + 1
 
         if index % 25 == 0 or index == len(decision_dates):
             print(f"  ...{index}/{len(decision_dates)} dates processed, {built} examples saved so far")
+
+    # Removes stale rows for any date that used to produce a valid example
+    # (from a prior run, under old pipeline logic) but no longer does --
+    # otherwise a rebuild silently mixes fresh rows with stale ones.
+    store.reconcile(ticker, lookback_days, horizon_days, scorer.model_id, decision_dates, successful_dates)
 
     print(
         f"\nBuilt {built}/{len(decision_dates)} labeled examples "

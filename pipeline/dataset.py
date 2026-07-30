@@ -10,6 +10,7 @@ import json
 import config
 import database
 from .dedup import dedupe_articles
+from .relevance import filter_relevant_articles
 from .aggregation import SentimentAggregator
 from .price_service import PriceLabelService
 from .time_windows import resolve_news_window
@@ -42,6 +43,7 @@ class DatasetBuilder:
         news_window_start = resolve_news_window(decision_date, lookback_days=lookback_days)
         articles = self.news_client.fetch(ticker, news_window_start, decision_date)
         articles = dedupe_articles(articles)
+        articles = filter_relevant_articles(articles, ticker)
         scored = self.scorer.score_all(articles)
 
         features = self.aggregator.aggregate(scored, decision_date)
@@ -107,6 +109,31 @@ class TrainingExampleStore:
     def save_many(self, examples):
         for example in examples:
             self._insert(example)
+        self.conn.commit()
+
+    def reconcile(self, ticker, lookback_days, horizon_days, model_id, attempted_dates, successful_dates):
+        """Deletes any existing rows for this (ticker, lookback_days,
+        horizon_days, model_id) whose decision_date was attempted this run
+        but no longer produces a valid example.
+
+        Without this, a pipeline logic change (e.g. a stricter article
+        filter that newly zeroes out a date's articles) leaves that date's
+        pre-change row silently in place forever -- upserts only overwrite
+        dates that still succeed, they never remove ones that stopped
+        succeeding. Only dates actually attempted this run are considered;
+        dates outside the attempted span are left untouched (this isn't a
+        full-table wipe, just a reconciliation of the span just rebuilt).
+        """
+        stale_dates = set(attempted_dates) - set(successful_dates)
+        if not stale_dates:
+            return
+
+        placeholders = ",".join("?" for _ in stale_dates)
+        self.conn.execute(
+            f"DELETE FROM training_examples WHERE ticker = ? AND lookback_days = ? AND horizon_days = ? "
+            f"AND model_id = ? AND decision_date IN ({placeholders})",
+            (ticker, lookback_days, horizon_days, model_id, *stale_dates),
+        )
         self.conn.commit()
 
     def load(self, ticker=None, split=None, lookback_days=None, horizon_days=None, model_id=None):

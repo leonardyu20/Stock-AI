@@ -16,7 +16,7 @@ class ResolveSplitTests(unittest.TestCase):
 
 class DatasetBuilderTests(unittest.TestCase):
     def test_dataset_builder_builds_labeled_example(self):
-        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "t", "description": "d"}])
+        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "Nvidia earnings beat expectations", "description": "d"}])
         scorer = _FakeScorer({"a1": 0.5})
 
         with patch("pipeline.price_service.get_price_label", return_value={"label": "up", "return": 0.01}):
@@ -40,7 +40,7 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertIsNone(builder.build_example("NVDA", "2026-06-03", lookback_days=3, horizon_days=1))
 
     def test_dataset_builder_returns_none_without_price_label(self):
-        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "t", "description": "d"}])
+        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "Nvidia earnings beat expectations", "description": "d"}])
         scorer = _FakeScorer({"a1": 0.5})
 
         with patch("pipeline.price_service.get_price_label", return_value=None):
@@ -50,7 +50,7 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertIsNone(example)
 
     def test_dataset_builder_build_many_skips_missing_examples(self):
-        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "t", "description": "d"}])
+        news_client = _FakeNewsClient([{"id": "a1", "time": None, "title": "Nvidia earnings beat expectations", "description": "d"}])
         scorer = _FakeScorer({"a1": 0.5})
 
         with patch("pipeline.price_service.get_price_label", side_effect=[{"label": "up", "return": 0.01}, None]):
@@ -62,8 +62,8 @@ class DatasetBuilderTests(unittest.TestCase):
 
     def test_dataset_builder_deduplicates_articles_before_aggregating(self):
         news_client = _FakeNewsClient([
-            {"id": "wire-1", "time": None, "title": "Apple Reports Earnings", "description": "a"},
-            {"id": "wire-2", "time": None, "title": "Apple Reports Earnings", "description": "b"},
+            {"id": "wire-1", "time": None, "title": "Nvidia Reports Earnings", "description": "a"},
+            {"id": "wire-2", "time": None, "title": "Nvidia Reports Earnings", "description": "b"},
         ])
         scorer = _FakeScorer({"wire-1": 0.5, "wire-2": -0.9})
 
@@ -147,6 +147,65 @@ class TrainingExampleStoreTests(unittest.TestCase):
             self.assertEqual(original_only[0]["label"], "up")
             self.assertEqual(len(finetuned_only), 1)
             self.assertEqual(finetuned_only[0]["label"], "down")
+
+    def test_reconcile_removes_stale_rows_for_dates_that_stopped_succeeding(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "dataset.db")
+            store = TrainingExampleStore(db_path)
+            example = {
+                "ticker": "NVDA",
+                "decision_date": "2023-05-01",
+                "lookback_days": 2,
+                "horizon_days": 1,
+                "model_id": "ProsusAI/finbert",
+                "features": {"mean_sentiment": 0.2},
+                "label": "up",
+                "actual_return": 0.01,
+            }
+            # Two dates both had valid examples in a prior run.
+            store.save(example)
+            store.save({**example, "decision_date": "2023-05-02"})
+
+            # This run attempted both dates again, but only one still
+            # succeeds (e.g. the other's articles all got filtered out by a
+            # stricter relevance filter added since the last run).
+            store.reconcile(
+                "NVDA", 2, 1, "ProsusAI/finbert",
+                attempted_dates=["2023-05-01", "2023-05-02"],
+                successful_dates=["2023-05-01"],
+            )
+
+            remaining = store.load(ticker="NVDA")
+            self.assertEqual([row["decision_date"] for row in remaining], ["2023-05-01"])
+
+    def test_reconcile_leaves_dates_outside_the_attempted_span_untouched(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "dataset.db")
+            store = TrainingExampleStore(db_path)
+            example = {
+                "ticker": "NVDA",
+                "decision_date": "2023-05-01",
+                "lookback_days": 2,
+                "horizon_days": 1,
+                "model_id": "ProsusAI/finbert",
+                "features": {"mean_sentiment": 0.2},
+                "label": "up",
+                "actual_return": 0.01,
+            }
+            store.save(example)
+
+            # This date was never part of the attempted span (e.g. a
+            # narrower rebuild that doesn't cover the full history) --
+            # reconcile must not touch it.
+            store.reconcile(
+                "NVDA", 2, 1, "ProsusAI/finbert",
+                attempted_dates=["2024-01-01", "2024-01-02"],
+                successful_dates=[],
+            )
+
+            remaining = store.load(ticker="NVDA")
+            self.assertEqual(len(remaining), 1)
+            self.assertEqual(remaining[0]["decision_date"], "2023-05-01")
 
 
 class _FakeNewsClient:

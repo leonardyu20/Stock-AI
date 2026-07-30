@@ -6,6 +6,7 @@ of orchestration and lives in grid_search.py instead.
 
 import config
 from .dedup import dedupe_articles
+from .relevance import filter_relevant_articles
 from .evaluation import PredictionEvaluator
 from .aggregation import SentimentAggregator
 from .classifiers import DirectionClassifier
@@ -36,6 +37,7 @@ class SentimentPipeline:
         news_window_start = resolve_news_window(window_end, lookback_days=config.LOOKBACK_DAYS)
         articles = self.news_client.fetch(ticker, news_window_start, window_end)
         articles = dedupe_articles(articles)
+        articles = filter_relevant_articles(articles, ticker)
         print(f"  {len(articles)} articles returned")
 
         latest_article_time = max((a["time"] for a in articles if a.get("time") is not None), default=None)

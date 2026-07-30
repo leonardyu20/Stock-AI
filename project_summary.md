@@ -72,12 +72,33 @@ either** -- the locked 2-day/1-session window was kept as-is, since the
 1-day candidate showed no real improvement to justify overturning it. See
 Section 7 for the full writeup.
 
+**Two more levers were tried, and for the first time one produced a real
+result: `XGBoost now exactly ties the always-up baseline (54.27%, 89/164)`.**
+(1) FinBERT's collapsed `P(positive)-P(negative)` scalar was replaced with
+the full 3-way probability distribution as an additional feature,
+`mean_confidence` (mean per-article `max(positive, negative, neutral)`) --
+confirmed non-redundant with the existing features first (correlation
+~0-0.33, well below the ~0.94 redundancy threshold that got `mean_sentiment`
+dropped earlier). This alone moved XGBoost from 50.61% to 53.05%. (2) An
+article-relevance filter (`pipeline/relevance.py`) was added, keeping only
+articles whose *title* names the company -- a cheap proxy for "is this
+article about AAPL" that avoids re-fetching the whole historical corpus
+(Polygon's own per-article `tickers` tag would be more precise but was never
+captured on any already-cached article). Combined with `mean_confidence`,
+this brought XGBoost to an exact tie with baseline. Logistic regression was
+unmoved by either change (53.66% throughout), suggesting whatever's being
+captured isn't linearly accessible. Important caveat: the relevance filter
+cut average articles-per-window from ~36 to ~10 (~72% removed) -- a big,
+blunt effect, and a tie is not a beat, so this is real incremental progress,
+not a solved problem. See Section 7 for the full writeup, including a real
+bug this surfaced and fixed (`TrainingExampleStore.reconcile`).
+
 **Not yet done:** wiring any trained classifier into the live
-`SentimentPipeline`, which would be premature while nothing yet beats
-baselines; and the deeper open question after ruling out Stage 1 quality
-*and* window choice -- whether expanding beyond a single stock, or something
-more fundamental about the sentiment→price relationship at this timescale,
-is the real next lever (see Section 8).
+`SentimentPipeline`, which would be premature while nothing yet *beats*
+baselines (a tie doesn't count); and the deeper open question -- whether
+expanding beyond a single stock, using Polygon's own per-ticker `insights`
+sentiment, or something more fundamental about the sentiment→price
+relationship at this timescale, is the real next lever (see Section 8).
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -278,7 +299,12 @@ folders by purpose (`prices/`, `pipeline/`, `scripts/`, `tests/`, `data/`).
   `model_id` (migrated in-place via `_migrate_training_examples_model_id`,
   backfilling pre-existing rows as `ProsusAI/finbert`) so a second sentiment
   model's assembled feature rows can coexist with the first's instead of
-  silently overwriting them on rebuild.
+  silently overwriting them on rebuild. `sentiment_scores` also carries
+  nullable `positive_prob`/`negative_prob`/`neutral_prob` columns (migrated
+  in-place via `_migrate_sentiment_scores_add_probability_columns`, added
+  as plain `ADD COLUMN`s since the primary key doesn't change) -- legacy
+  rows with `NULL` probabilities are treated as incomplete and re-scored
+  naturally on next use (see `SentimentCache` below).
 - **`main.py`** — the live-pipeline CLI entrypoint: wires the scorer/news
   client/pipeline together for a single run, dispatches to single-date,
   multi-date, or grid-search evaluation, and reports baseline comparisons.
@@ -312,11 +338,23 @@ demo script):
   never silently collides with an old model's cached score). Split from
   `article_cache.py` (formerly one `caches.py`) since the two caches have
   independent reasons to change -- one tracks fetch coverage, the other
-  tracks scoring models.
+  tracks scoring models. Stores the full 3-way probability distribution
+  alongside the collapsed scalar; `get()` treats a row with `NULL`
+  `positive_prob` (a legacy pre-probability row) as a cache miss so it gets
+  naturally re-scored rather than silently missing the new fields forever.
 - **`dedup.py`** — `dedupe_articles`: collapses syndicated copies of the same
   story (same publish date + normalized title, first-seen wins) before
   scoring/aggregation. Deliberately simple exact-match keying, not fuzzy
   matching.
+- **`relevance.py`** — `filter_relevant_articles`: keeps only articles whose
+  *title* names the ticker's company (word-boundary match against a small
+  `TICKER_ALIASES` map, falling back to the bare ticker symbol for unmapped
+  tickers). A cheap proxy for "is this article actually about the ticker,"
+  usable on already-cached data -- Polygon's own per-article `tickers` tag
+  would be the precise signal, but was never captured by `_parse_articles`
+  on any article fetched so far, and backfilling it means re-fetching the
+  whole historical corpus (not done; see the confidence/relevance session
+  below).
 - **`news_client.py`** — `PolygonNewsClient` (Stage A); live fetches follow
   Polygon's `next_url` pagination cursor instead of reading only the first
   page of results.
@@ -326,11 +364,17 @@ demo script):
   `config.id2label` rather than assuming a fixed label order, since a
   hardcoded `["positive", "negative", "neutral"]` list only happened to work
   for the original checkpoint. Carries its own `model_id` and passes it
-  through to `SentimentCache`.
+  through to `SentimentCache`. `_score_text` returns the full class
+  probability distribution now, not just the collapsed scalar; each scored
+  article carries both `sentiment` (the scalar, for existing consumers) and
+  `sentiment_probs` (the full dict, or `None`).
 - **`aggregation.py`** — `SentimentAggregator` (Stage 2: `mean_sentiment`,
-  `article_count`, `sentiment_dispersion`, `recency_weighted_sentiment`).
-  Split from `classifiers.py` (formerly one `pipeline_stages.py`) since
-  aggregation and classification are different pipeline stages with
+  `article_count`, `sentiment_dispersion`, `recency_weighted_sentiment`, plus
+  `mean_positive_prob`/`mean_negative_prob`/`mean_neutral_prob` and
+  `mean_confidence` -- see the confidence/relevance session below for why
+  the first three are redundant with `mean_sentiment` but `mean_confidence`
+  isn't). Split from `classifiers.py` (formerly one `pipeline_stages.py`)
+  since aggregation and classification are different pipeline stages with
   independent reasons to change.
 - **`classifiers.py`** — `DirectionClassifier` (Stage 3, still the barebones
   zero-threshold rule -- this remains the *live* pipeline's classifier) and
@@ -359,10 +403,13 @@ demo script):
   wiring up the scorer/news client/pipeline.
 - **`dataset.py`** — `DatasetBuilder` (Stage A→B→2 for one decision date,
   deliberately skipping Stage 3, paired with the *realized* price label
-  instead of a prediction; examples carry `model_id` from `scorer.model_id`)
-  and `TrainingExampleStore` (persists/loads `training_examples` rows, tagged
+  instead of a prediction; examples carry `model_id` from `scorer.model_id`;
+  fetch → dedup → relevance-filter → score → aggregate, in that order) and
+  `TrainingExampleStore` (persists/loads `training_examples` rows, tagged
   by split via `resolve_split(decision_date)` against `config.DATE_BLOCKS`,
-  filterable by `model_id`).
+  filterable by `model_id`; `reconcile()` deletes rows for dates that were
+  attempted in a rebuild but stopped producing a valid example -- see the
+  confidence/relevance session below for the bug this fixes).
 
 **`scripts/` package** (standalone entrypoints -- run as `python -m
 scripts.NAME` from the repo root, not `python scripts/NAME.py`, since the
@@ -435,8 +482,9 @@ many independent reasons to change) into one file per tested module, mirroring
 the source layout: `test_time_windows.py`, `test_evaluation.py`,
 `test_dedup.py`, `test_sentiment_scorer.py`, `test_article_cache.py`,
 `test_news_client.py`, `test_decision_dates.py`, `test_baselines.py`,
-`test_grid_search.py`, `test_prices.py`, `test_dataset.py`, `test_database.py`.
-38 tests total, all passing.
+`test_grid_search.py`, `test_prices.py`, `test_dataset.py`, `test_database.py`,
+plus `test_aggregation.py` and `test_relevance.py` added in the
+confidence/relevance-filtering session below. 51 tests total, all passing.
 
 **`data/` folder** (miscellaneous/generated artifacts, organized by kind):
 - **`caches/`** — legacy JSON caches (`article_cache.json`,
@@ -719,7 +767,7 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
   model quality, aggregation, and lookback/horizon window) have now all been
   ruled out as *the* explanation for why nothing beats "always predict up."
 
-**Not yet implemented (current):**
+**Not yet implemented (as of the end of the walk-forward re-search session):**
 - A classifier that beats the baselines, under any tested combination of
   sentiment model or window.
 - Whether expanding beyond a single stock (AAPL) would help -- an open
@@ -727,6 +775,94 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
 - Whether the label itself (raw price direction vs. some benchmark-relative
   return) is part of what's making this hard, given AAPL's strong 2023-2024
   upward drift -- raised as a candidate direction, not yet tried.
+
+### Implemented in the confidence/relevance-filtering session
+
+- **Repo-wide SRP audit and reorganization** (asked for directly this
+  session): every file was checked for having more than one reason to
+  change; the ones that did were split (`prices.py` → `prices/cache.py` +
+  `prices/labels.py`; `pipeline/caches.py` → `article_cache.py` +
+  `sentiment_cache.py`; `pipeline/pipeline_stages.py` → `aggregation.py` +
+  `classifiers.py`; `pipeline/orchestration.py` → `pipeline_runner.py` +
+  `grid_search.py`; `main.py` → extracted `pipeline/decision_dates.py`;
+  `test_main.py` → 12 files under `tests/`). Everything was also
+  reorganized into folders by purpose: `scripts/` (standalone entrypoints,
+  run via `python -m scripts.NAME`), `tests/`, and `data/{caches,logs,
+  results,finetune_datasets,raw,backups}/` for every JSON/log/jsonl/CSV
+  artifact. See Section 7's Architecture subsection above for the full,
+  current file-by-file breakdown -- this bullet just marks when/why it
+  happened. Verified via the full test suite passing at every intermediate
+  step, and by smoke-testing several moved scripts end to end.
+- **FinBERT's full probability distribution, not just the collapsed
+  scalar.** `_score_text` now returns all three class probabilities;
+  `SentimentCache`/`sentiment_scores` persist them (nullable columns,
+  legacy rows self-heal by re-scoring on next use -- see Section 7).
+  **Key finding, worth remembering**: `mean_sentiment` (the existing
+  feature) equals `mean_positive_prob - mean_negative_prob` **exactly**, by
+  linearity of the mean -- not a correlation to check, an algebraic
+  identity. So the genuinely new signal isn't the raw positive/negative
+  probabilities (those are redundant with what's already there) -- it's
+  **`mean_confidence`**, the mean of each article's `max(positive, negative,
+  neutral)`, which captures how *peaked* FinBERT's classification was,
+  independent of which class won. A 0.9/0.05/0.05 split and a barely-decided
+  0.5/0.45/0.05 split contribute the same `mean_sentiment` but very
+  different confidence. Confirmed empirically non-redundant before adding it
+  to training: correlation with `article_count`/`recency_weighted_sentiment`
+  ~0, with `sentiment_dispersion` 0.33 (well below the ~0.94 threshold that
+  got `mean_sentiment` dropped as redundant earlier). Added to
+  `train_classifiers.py`'s `FEATURE_KEYS`. **Result: XGBoost moved from
+  50.61% to 53.05%**; logistic regression unchanged at 53.66%.
+- **Article relevance filtering** (`pipeline/relevance.py`), to address the
+  concern that not every article Polygon returns for a ticker is
+  substantively about it (a "top gainers" roundup vs. real company news).
+  Discovered directly from a live Polygon API response that Polygon already
+  tags every article with a `tickers` list (all companies mentioned) and an
+  `insights` array (Polygon's own **per-ticker** sentiment + reasoning) --
+  either would be the precise relevance signal, but neither was ever
+  captured by `news_client.py`'s `_parse_articles`, so every article cached
+  so far (the whole train/validation/test history) lacks them. Backfilling
+  properly means re-fetching the entire historical corpus live
+  (rate-limited, the same manual effort as the original historical
+  backfill) -- judged not worth it yet. Implemented a cheaper proxy instead,
+  usable on data already cached: keep only articles whose **title**
+  specifically names the company (`TICKER_ALIASES` map + word-boundary
+  matching), dropping articles that only mention it in the description.
+  **Effect was large, not subtle**: average articles-per-window dropped from
+  ~36 to ~10 (~72% filtered out). **Result, combined with `mean_confidence`:
+  XGBoost reaches 54.27% (89/164) -- an exact tie with the always-up
+  baseline**, the closest this project has come. Logistic regression
+  unchanged (53.66%) by either this or the confidence feature, suggesting
+  whatever signal these two add isn't linearly accessible to it.
+  **Caveat, not to be glossed over**: a tie is not a beat, and a title-only
+  heuristic is blunt -- it trades recall for precision, and this result
+  alone can't distinguish "removed genuine noise" from "coincidentally
+  removed the wrong things." Polygon's own `tickers`/`insights` fields
+  remain the more precise (but expensive to backfill) path if this
+  direction is pursued further.
+- **Fixed a real, previously-latent bug this surfaced**:
+  `build_training_dataset.py` only ever upserted successful dates -- if a
+  date that used to produce a valid example stopped doing so (exactly what
+  the relevance filter caused for 2 dates, `2024-12-09`/`2024-12-10`), its
+  stale pre-change row silently stayed in `training_examples` forever,
+  undetected because every prior change to this pipeline had always
+  produced *more* successful dates, never fewer. Added
+  `TrainingExampleStore.reconcile(ticker, lookback_days, horizon_days,
+  model_id, attempted_dates, successful_dates)`, which deletes rows for any
+  date attempted-but-no-longer-successful within the exact span just
+  rebuilt (dates outside that span are untouched). Verified the 2 stale
+  rows were present before the fix and gone after; covered by two new
+  dedicated tests.
+
+**Not yet implemented (current):**
+- A classifier that *beats* (not just ties) the baselines.
+- Whether expanding beyond a single stock (AAPL) would help.
+- Whether the label itself (benchmark-relative return, or volatility instead
+  of direction) is part of what's making this hard.
+- Properly capturing Polygon's `tickers`/`insights` fields for future
+  fetches (and, if judged worth the rate-limited effort, backfilling them
+  historically) -- would allow a precise relevance filter and a second,
+  very different sentiment source (Polygon's own per-ticker sentiment) to
+  compare against FinBERT.
 
 ---
 
@@ -772,22 +908,30 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
    the baselines it would need to clear first.**
 
 **Open, undecided next direction** (no single "right" next step chosen yet):
-three candidate explanations have now been tried and ruled out one by one --
-Stage 1 sentiment-model quality (fine-tuning helped on its own test set but
-not Stage 3), Stage 2 aggregation (raw model differences survive aggregation
-fine, so it isn't destroying signal), and lookback/horizon window choice (a
-proper walk-forward search found no combination that robustly beats the
-baseline). None of the three easy levers was "the" answer. Remaining
-options, not yet attempted: **expanding beyond a single stock** (pooling
-training examples across a small basket of related large-caps, to test
-whether any sentiment→price relationship generalizes across tickers rather
-than being AAPL-specific noise -- real engineering lift, since `config.py`
-is currently single-ticker-oriented, and introduces cross-sectional leakage
-risks that would need careful handling); fetching even more article history
-to narrow the noise floor on the current small sample; or reconsidering the
-label itself (predicting AAPL's return *relative to* a benchmark like QQQ,
-rather than raw direction, given AAPL's strong 2023-2024 upward drift makes
-"always predict up" an unusually strong baseline to begin with).
+three candidate explanations were tried and ruled out one by one -- Stage 1
+sentiment-model quality, Stage 2 aggregation, and lookback/horizon window
+choice, none of which was "the" answer (Section 7). Two more levers were
+then tried together -- FinBERT's full probability distribution
+(`mean_confidence`) and article-title relevance filtering -- and for the
+first time produced real movement: XGBoost now exactly *ties* the always-up
+baseline. That's progress, not resolution: a tie isn't a beat, and the
+relevance filter's ~72% article cut is a blunt, unvalidated tradeoff (Section
+7's caveat). Immediate next steps worth prioritizing: (a) properly capture
+Polygon's own `tickers`/`insights` fields for a precise relevance signal
+(and a second, independent sentiment source) instead of the current
+title-text proxy; (b) see whether the tie survives on the sealed test block
+eventually, once/if a real beat is found on validation first -- not yet,
+per Section 9's "touch test exactly once" guardrail. Still-open, not yet
+attempted: **expanding beyond a single stock** (pooling training examples
+across a small basket of related large-caps, to test whether any
+sentiment→price relationship generalizes across tickers rather than being
+AAPL-specific noise -- real engineering lift, since `config.py` is currently
+single-ticker-oriented, and introduces cross-sectional leakage risks that
+would need careful handling); fetching even more article history to narrow
+the noise floor on the current small sample; or reconsidering the label
+itself (predicting AAPL's return *relative to* a benchmark like QQQ, rather
+than raw direction, given AAPL's strong 2023-2024 upward drift makes "always
+predict up" an unusually strong baseline to begin with).
 
 ---
 
