@@ -35,6 +35,18 @@ class SentimentAggregator:
       - recency_weighted_sentiment: mean sentiment weighted by exponential
         decay from each article's timestamp to the reference time T (see
         RECENCY_HALF_LIFE_HOURS).
+      - mean_positive_prob/mean_negative_prob/mean_neutral_prob: FinBERT's
+        raw 3-way distribution, averaged across the window. NOTE:
+        mean_sentiment == mean_positive_prob - mean_negative_prob EXACTLY (by
+        linearity of the mean, not just correlated) -- these two are kept
+        for completeness/inspection but are redundant with mean_sentiment
+        and should not both be fed to a model alongside it.
+      - mean_confidence: mean per-article max(positive, negative, neutral)
+        probability -- how peaked each article's classification was,
+        independent of which class won. This is the genuinely new signal
+        mean_sentiment can't see: a 0.9/0.05/0.05 split and a barely-decided
+        0.5/0.45/0.05 split produce the same mean_sentiment contribution but
+        very different confidence.
     """
 
     def aggregate(self, scored_articles, reference_time):
@@ -57,9 +69,24 @@ class SentimentAggregator:
             else sum(scores) / len(scores)
         )
 
+        prob_articles = [a["sentiment_probs"] for a in usable if a.get("sentiment_probs") is not None]
+        if prob_articles:
+            mean_positive_prob = statistics.mean(p["positive_prob"] for p in prob_articles)
+            mean_negative_prob = statistics.mean(p["negative_prob"] for p in prob_articles)
+            mean_neutral_prob = statistics.mean(p["neutral_prob"] for p in prob_articles)
+            mean_confidence = statistics.mean(
+                max(p["positive_prob"], p["negative_prob"], p["neutral_prob"]) for p in prob_articles
+            )
+        else:
+            mean_positive_prob = mean_negative_prob = mean_neutral_prob = mean_confidence = None
+
         return {
             "mean_sentiment": sum(scores) / len(scores),
             "article_count": len(scores),
             "sentiment_dispersion": statistics.pstdev(scores),
             "recency_weighted_sentiment": weighted_mean,
+            "mean_positive_prob": mean_positive_prob,
+            "mean_negative_prob": mean_negative_prob,
+            "mean_neutral_prob": mean_neutral_prob,
+            "mean_confidence": mean_confidence,
         }

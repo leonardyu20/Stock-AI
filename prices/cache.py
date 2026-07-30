@@ -1,10 +1,7 @@
 """
 Price data caching/fetching via yfinance.
 
-Single responsibility: get daily open/close bars for a ticker/date-range,
-persisting them to price_bars so repeat calls don't re-hit yfinance. Contains
-no label/direction logic -- that's prices/labels.py, which depends on this
-module (_download_daily), not the other way around.
+Get daily open/close bars for a ticker/date-range, persisting them to price_bars so repeat calls don't re-hit yfinance.
 """
 
 from datetime import datetime, timedelta

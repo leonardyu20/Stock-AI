@@ -10,8 +10,9 @@ export code that duplicates the join logic.
 No foreign key from sentiment_scores to articles is declared or enforced.
 That would otherwise be the natural relationship, but ArticleCache and
 SentimentCache are deliberately independent, separately-testable collaborators
-(see pipeline/caches.py) -- a unit test scoring a fabricated article shouldn't
-first have to populate the articles table for an FK check to pass.
+(see pipeline/article_cache.py and pipeline/sentiment_cache.py) -- a unit
+test scoring a fabricated article shouldn't first have to populate the
+articles table for an FK check to pass.
 """
 
 import sqlite3
@@ -64,6 +65,9 @@ def _init_schema(conn):
             article_id TEXT NOT NULL,
             model_id TEXT NOT NULL,
             score REAL NOT NULL,
+            positive_prob REAL,
+            negative_prob REAL,
+            neutral_prob REAL,
             PRIMARY KEY (article_id, model_id)
         );
 
@@ -91,6 +95,35 @@ def _init_schema(conn):
     )
     conn.commit()
     _migrate_training_examples_model_id(conn)
+    _migrate_sentiment_scores_add_probability_columns(conn)
+
+
+def _migrate_sentiment_scores_add_probability_columns(conn):
+    """Adds nullable per-class probability columns to sentiment_scores for
+    databases created before FinBERT's full 3-way distribution was tracked
+    (previously only the collapsed P(positive)-P(negative) scalar was
+    stored). Plain ADD COLUMN is enough here -- unlike the training_examples
+    migration, the primary key isn't changing, just adding columns.
+
+    Existing rows are left with NULL probabilities rather than backfilled
+    (the raw distribution was never persisted, so there's nothing to
+    backfill from) -- SentimentCache.get treats a NULL positive_prob as an
+    incomplete/legacy row and returns None, so the next time that article is
+    scored it gets naturally recomputed (cheap local inference, no API
+    cost) instead of silently missing the new fields forever.
+    """
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(sentiment_scores)").fetchall()]
+    if "positive_prob" in columns:
+        return
+
+    conn.executescript(
+        """
+        ALTER TABLE sentiment_scores ADD COLUMN positive_prob REAL;
+        ALTER TABLE sentiment_scores ADD COLUMN negative_prob REAL;
+        ALTER TABLE sentiment_scores ADD COLUMN neutral_prob REAL;
+        """
+    )
+    conn.commit()
 
 
 def _migrate_training_examples_model_id(conn):

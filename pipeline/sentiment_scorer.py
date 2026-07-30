@@ -35,7 +35,8 @@ class FinBertScorer:
         self.cache = SentimentCache(cache_path)
 
     def _score_text(self, text):
-        """Returns a signed score: P(positive) - P(negative), range [-1, 1]."""
+        """Returns the full class-probability distribution, e.g.
+        {"positive": 0.7, "negative": 0.1, "neutral": 0.2}."""
         # FinBERT truncates at 512 tokens -- title+description is short
         # enough that this rarely matters, but be aware it's happening
         # if you ever feed in full article bodies.
@@ -44,12 +45,18 @@ class FinBertScorer:
         with torch.no_grad():
             logits = self.model(**inputs).logits
         probs = torch.softmax(logits, dim=-1)[0].tolist()
-        scores = dict(zip(self.labels, probs))
-        return scores["positive"] - scores["negative"]
+        return dict(zip(self.labels, probs))
 
     def score_article(self, article):
         """Scores one article, using a persistent cache keyed by (article ID,
-        model ID). Skips (returns None) if there's no ID or no text to score."""
+        model ID). Returns a dict {"score", "positive_prob", "negative_prob",
+        "neutral_prob"}, or None if there's no ID or no text to score.
+
+        "score" is the collapsed P(positive) - P(negative) scalar, kept
+        alongside the full distribution since most of the pipeline (the live
+        DirectionClassifier, dispersion/recency-weighting) only needs a
+        single signed number.
+        """
         article_id = article.get("id")
         if not article_id:
             return None  # no stable key -- can't cache safely, skip
@@ -63,18 +70,30 @@ class FinBertScorer:
         if not text or text == ".":
             return None  # nothing to score
 
-        score = self._score_text(text)
+        probs = self._score_text(text)
+        result = {
+            "score": probs["positive"] - probs["negative"],
+            "positive_prob": probs["positive"],
+            "negative_prob": probs["negative"],
+            "neutral_prob": probs["neutral"],
+        }
         if not config.SKIP_CACHING_FOR_TESTING:
-            self.cache.set(article_id, self.model_id, score)
-        return score
+            self.cache.set(article_id, self.model_id, **result)
+        return result
 
     def score_all(self, articles):
         """Scores a list of articles, saving the cache once at the end
-        (avoids hammering disk on every single article)."""
+        (avoids hammering disk on every single article). Each article gets
+        "sentiment" (the scalar score, for existing consumers) and
+        "sentiment_probs" (the full distribution dict, or None), or both
+        None if the article couldn't be scored."""
         results = []
         for a in articles:
-            score = self.score_article(a)
-            results.append({**a, "sentiment": score})
+            scored = self.score_article(a)
+            if scored is None:
+                results.append({**a, "sentiment": None, "sentiment_probs": None})
+            else:
+                results.append({**a, "sentiment": scored["score"], "sentiment_probs": scored})
         if not config.SKIP_CACHING_FOR_TESTING:
             self.cache.save()
         return results

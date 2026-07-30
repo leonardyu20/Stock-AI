@@ -1,8 +1,8 @@
 """
 Fit and evaluate LogisticRegression and XGBoost on SentimentAggregator's
-feature vector (mean_sentiment, article_count, sentiment_dispersion,
-recency_weighted_sentiment), using the locked lookback/horizon window
-(config.LOOKBACK_DAYS, config.PREDICTION_HORIZON_DAYS).
+feature vector (article_count, sentiment_dispersion,
+recency_weighted_sentiment, mean_confidence), using the locked lookback/
+horizon window (config.LOOKBACK_DAYS, config.PREDICTION_HORIZON_DAYS).
 
 The first run of this script (mean_sentiment + article_count only) was a
 pipeline-correctness check: it validated that loading training_examples,
@@ -44,7 +44,15 @@ from pipeline.dataset import TrainingExampleStore
 from pipeline.evaluation import PredictionEvaluator
 from pipeline.classifiers import TrainedClassifier
 
-FEATURE_KEYS = ["article_count", "sentiment_dispersion", "recency_weighted_sentiment"]
+FEATURE_KEYS = ["article_count", "sentiment_dispersion", "recency_weighted_sentiment", "mean_confidence"]
+# mean_confidence added after confirming it's not redundant with the others:
+# correlation with article_count/recency_weighted_sentiment ~0, with
+# sentiment_dispersion 0.33 (well below the ~0.94 threshold that got
+# mean_sentiment dropped as redundant). mean_positive_prob/mean_negative_prob
+# are deliberately excluded -- mean_sentiment == mean_positive_prob -
+# mean_negative_prob EXACTLY (algebraic identity, not correlation), so
+# including them alongside mean_sentiment-derived features would just be
+# redundant, not new information.
 LABEL_TO_INT = {"up": 1, "down": 0}
 
 
