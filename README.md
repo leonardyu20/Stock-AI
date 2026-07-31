@@ -1,5 +1,5 @@
 
-# Stock News Sentiment → Price Direction Predictor
+# Using Stock News Sentiment to Predict Stock Prices
  
 Tests whether news sentiment alone can predict short-term stock price
 direction. Articles are fetched, deduplicated, filtered for relevance,
