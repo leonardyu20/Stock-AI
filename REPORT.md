@@ -15,7 +15,7 @@ In this study, a model was created to analyze the sentiment from news articles a
 The sentiment analysis was constructed in two stages as follows: 
 
 Stage 1 \- News article fetching and sentiment analysis  
-First, news articles are fetched using the [Polygon.io](http://Polygon.io) API. These articles are analyzed using the FinBERT NLP model to return a sentiment value. These articles and sentiment values are all cached for future usage.
+First, news articles are fetched using the Polygon.io API. These articles are analyzed using the FinBERT NLP model to return a sentiment value. These articles and sentiment values are all cached for future usage.
 
 Stage 2 \- Feature Aggregation and Classification  
 For each lookback window, individual article scores are combined into engineered features, including article volume, score standard deviation, and recency weighted mean. These features are used to train two models: a standard logistic regression model and XGBoost. 
