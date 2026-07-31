@@ -94,31 +94,38 @@ not a solved problem. See Section 7 for the full writeup, including a real
 bug this surfaced and fixed (`TrainingExampleStore.reconcile`).
 
 **Not yet done:** wiring any trained classifier into the live
-`SentimentPipeline` -- still premature. **Both of the previously-decided next
-steps are now complete, with honest (negative) results.** (1) Ticker-count
-relevance filtering was finished: the historical corpus was backfilled with
-Polygon's `tickers` tag (~15 min live re-fetch), and a looser combined
-title+ticker-count rule was tried and found to measurably *hurt* accuracy, so
-the strict rule (target ticker plus no more than one other ticker) was kept
-instead -- accepting a handful of zero-article decision dates as a genuine
-"no idiosyncratic news that day" gap rather than force-including noise. (2)
-Multi-stock expansion and pooling: the pipeline now supports pooled
-training/evaluation across an arbitrary ticker list; all seven of the Big
-Seven (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA) were fetched, built, and
-evaluated both standalone and pooled. **Verdict: a well-replicated negative
-result.** Across every single-ticker and pooled configuration tested (AAPL
-alone, NVDA alone, 2-ticker pool, 3-ticker pool, full 7-ticker pool), nothing
-robustly beats the "always predict up" baseline -- the small nominal edges
-that do appear don't hold up (the full 7-ticker pool's +0.43pp XGBoost edge
-is smaller than an already-debunked 2-ticker "beat," and inconsistent
-per-ticker: 4 wins/3 losses against each ticker's own baseline). Polygon's
-own per-ticker `insights` sentiment was also tried as a candidate feature and
-reverted -- not for a signal-quality reason, but because Polygon only started
-generating it in mid-2024, leaving zero coverage in the locked training
-block. See Section 7 for the full writeup of both sessions. **With both
-decided next steps now closed out, the sealed test block (Section 4) still
-isn't touched** -- per Section 9, nothing has beaten the baseline it would
-need to clear first; see Section 8 for what's left.
+`SentimentPipeline` -- still premature. **All three of the decided next
+steps are now complete, with honest (negative) results, closing out this
+project's validation phase.** (1) Ticker-count relevance filtering was
+finished: the historical corpus was backfilled with Polygon's `tickers` tag,
+and a looser combined title+ticker-count rule was tried and found to
+measurably *hurt* accuracy, so the strict rule was kept instead. (2)
+Multi-stock expansion and pooling: all seven of the Big Seven (AAPL, MSFT,
+NVDA, GOOGL, AMZN, META, TSLA) were fetched, built, and evaluated both
+standalone and pooled -- nothing robustly beat "always predict up" anywhere,
+and the small nominal edges that appeared didn't survive adding more
+tickers. (3) **The label itself was reconsidered** -- predicting return
+*relative to* a benchmark (QQQ) instead of raw direction, since several of
+these stocks' strong 2023-2024 drift made "always predict up" an unusually
+strong baseline to begin with. This required a real recalibration (a
+separate, percentile-matched deadband, since relative return has a smaller
+natural scale than raw return) and surfaced a genuine bug along the way (a
+shared multi-company article could get silently reassigned away from an
+earlier ticker by a later one's fetch, now fixed). **Pooled across all seven
+tickers, both classifiers landed almost exactly on chance (50.58% logistic
+regression, 50.00% XGBoost) against a ~51% "always predict up" baseline that
+had itself dropped from ~54-58% once drift was properly netted out.** This
+is the cleanest negative result in the project so far, since it rules out
+shared market drift as a possible confound behind every earlier near-tie.
+Polygon's own per-ticker `insights` sentiment was also tried as a feature
+and reverted -- not for a signal-quality reason, but because Polygon only
+started generating it in mid-2024, leaving zero coverage in the locked
+training block. See Section 7 for the full writeup of all three sessions.
+**The sealed test block (Section 4) remains deliberately untouched** -- not
+just because nothing beat baseline (Section 9), but because a planned,
+differently-directed second phase of this project may still want to check
+against it later, and that only works if it's never been looked at. See
+Section 8 for the closing status of this phase.
 
 This document is the single source of truth for an AI coding agent picking up
 this project. It captures the goal, the architecture, every locked decision,
@@ -1193,26 +1200,62 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
   even split, and recovering the same ~339 usable (non-flat) rows the
   raw-direction task always had, instead of losing 60 extra rows to an
   inflated flat bucket.
-- **Baseline reconsidered for this framing too, not yet re-evaluated.**
-  With relative-return labels nearly balanced (171/168), "always predict
-  up" stops being the natural baseline; a 50/50 random baseline (plus
-  "always predict the majority relative-direction," currently "down" at
-  ~52%, mirroring how "always up" served as a baseline before) is the
-  planned comparison once a classifier is actually trained on this variant.
-- Test suite grew from 63 to 76 (relative-price-label tests in
+- **Baseline reconsidered for this framing, and used as the primary
+  comparison.** With relative-return labels nearly balanced (171/168), a
+  50/50 random baseline is the natural primary comparison instead of
+  "always predict up" -- `BaselineEvaluator.evaluate` and
+  `scripts/train_classifiers.py` both gained a `benchmark` param so
+  baselines are scored against the *same* relative-return label a
+  classifier trained on that variant is evaluated against, not a different
+  task. `always_up` and `momentum` are still reported for reference.
+- **Rebuilt all six remaining tickers' relative-return datasets**
+  (NVDA/MSFT/GOOGL/AMZN/META/TSLA vs. QQQ) -- each matched its
+  raw-direction dataset's row count exactly (e.g. NVDA 501, MSFT 488, GOOGL
+  446, AMZN 502, META 467, TSLA 496), confirming the article-ownership fix
+  above works correctly across the whole basket, not just AAPL.
+- **Trained and evaluated both classifiers on the relative-return label,
+  standalone per ticker and pooled across all seven:**
+
+  | Scope | logistic_regression | xgboost | random | always_up |
+  |---|---|---|---|---|
+  | AAPL | 48.77% | 53.09% | ~51% | 48.77% |
+  | NVDA | 56.28% | 48.74% | ~48% | 58.29% |
+  | MSFT | 46.62% | 51.35% | ~47% | 54.05% |
+  | GOOGL | 53.29% | 48.03% | ~53% | 50.66% |
+  | AMZN | 47.16% | 54.55% | ~46% | 46.59% |
+  | META | 48.21% | 54.76% | ~55% | 52.98% |
+  | TSLA | 50.25% | 49.24% | ~49% | 46.19% |
+  | **Pooled (7 tickers)** | **50.58% (608/1202)** | **50.00% (601/1202)** | 48.67% | 51.08% |
+
+  **XGBoost lands on exactly 50.00% pooled -- chance.** Logistic regression
+  is 0.58 points above it. Per-ticker accuracy for both models sits in a
+  tight band (47-56%) with no consistent winner across tickers, the
+  signature of noise rather than a weak-but-real signal. Just as
+  importantly, **the pooled "always predict up" baseline itself dropped
+  from its dominant ~54-58% under raw direction down to 51.08%** -- direct
+  confirmation that netting out shared market drift worked as intended, and
+  that drift was doing most of the work behind every earlier near-tie.
+- **This is the cleanest negative result in the project so far.** It rules
+  out shared market-wide drift as a possible confound behind the earlier
+  AAPL/pooled ties, which no prior session could fully exclude. Combined
+  with Stage 1 model quality, Stage 2 aggregation, lookback/horizon window,
+  ticker-count filtering, and multi-stock pooling all separately ruled out
+  (Section 7, prior sessions), this closes out every candidate explanation
+  on the original list.
+- Test suite grew from 63 to 77 (relative-price-label tests in
   `test_prices.py`, the benchmark migration in `test_database.py`, benchmark
-  threading in `test_dataset.py`, and the 3 article-ownership-bug tests in
-  `test_article_cache.py`). All passing.
+  threading in `test_dataset.py`, the 3 article-ownership-bug tests in
+  `test_article_cache.py`, and a `BaselineEvaluator` benchmark test in
+  `test_baselines.py`). All passing.
 
 **Not yet implemented (current):**
-- Training/evaluating a classifier on the relative-return label -- the
-  dataset and locked deadband are ready (AAPL only, so far); nothing has
-  been trained on it yet.
-- Rebuilding NVDA/MSFT/GOOGL/AMZN/META/TSLA's relative-return datasets --
-  only AAPL has been built as the end-to-end verification case.
-- Redoing the always-up-baseline-affected multi-stock pooling analysis
-  under this label variant, once trained.
-- Per Section 9, the sealed test block remains untouched.
+- A classifier that beats a 50% baseline on the relative-return label, on
+  any ticker or pool tested.
+- Per Section 9 *and* a deliberate choice beyond it: the sealed test block
+  remains untouched not just because nothing beat baseline, but because a
+  planned, differently-directed second phase of this project may still
+  want to check against it later -- explicitly decided to preserve that
+  option rather than spend it on a "just to see" check now.
 
 ---
 
@@ -1275,41 +1318,37 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
     count than its raw row count. See Section 7's multi-stock/pooling
     session for the full incremental results (2, 3, then 7 tickers) and the
     final verdict.
-11. **In progress: reconsider the label itself — predict return *relative
-    to* a benchmark, not raw direction.** The last untried lever from the
-    original candidate list (Section 8's earlier "Context" paragraph).
-    Every Big Seven ticker tested had a meaningfully positive 2023-2024
-    drift, which is exactly what makes "always predict up" such a stubborn
-    baseline throughout Section 7's results -- a model doesn't need to
-    predict direction well, it just needs to predict *better than the
-    market's own upward drift*, which the raw-direction label can't
-    separate from genuine sentiment-driven signal. Redefining the label as
-    `sign(stock_return - benchmark_return)` (benchmark = QQQ) directly tests
-    whether sentiment predicts *outperformance/underperformance*,
-    independent of that drift. **Done so far** (Section 7's relative-return
-    label session): benchmark price data cached; a new, independently-keyed
-    `benchmark` column added to `training_examples`; `get_relative_price_label`
-    implemented; a real article-ownership bug found and fixed along the way
-    (a shared multi-company article could get silently reassigned away from
-    an earlier ticker by a later one's fetch); a separate deadband
-    (`RELATIVE_RETURN_DEADBAND = 0.343%`) locked via percentile-matching,
-    since the raw 0.5% doesn't transfer to relative return's smaller natural
-    scale; AAPL's relative-return dataset built and verified end-to-end
-    (493/502, labels now nearly balanced at 171 up / 168 down / 154 flat).
-    **Not yet done**: rebuilding the other six tickers under this label
-    variant, training/evaluating a classifier on it, and redefining the
-    baseline comparison (labels are now balanced, so 50/50 random -- not
-    "always predict up" -- is the natural primary baseline).
+11. ~~Reconsider the label itself — predict return *relative to* a
+    benchmark, not raw direction.~~ **Done.** The last untried lever from
+    the original candidate list. Redefined the label as
+    `sign(stock_return - benchmark_return)` (benchmark = QQQ); required a
+    real recalibration (`RELATIVE_RETURN_DEADBAND = 0.343%`, percentile-
+    matched, since raw return's 0.5% doesn't transfer to relative return's
+    smaller natural scale) and surfaced a genuine article-ownership bug
+    along the way (fixed). Built and evaluated across all seven Big Seven
+    tickers, standalone and pooled. **Result: pooled XGBoost lands on
+    exactly 50.00% (601/1202), logistic regression at 50.58% -- both at
+    chance against a 50/50 baseline**, and the pooled "always predict up"
+    baseline itself dropped from ~54-58% to 51.08% once drift was properly
+    netted out. See Section 7's relative-return label session for the full
+    per-ticker breakdown. This is the cleanest negative result in the
+    project: it rules out shared market drift as a possible confound behind
+    every earlier near-tie, closing out the last item on the original
+    candidate-explanation list.
 12. Run once, at the very end, on the sealed test block. Report that number
-    as-is. **Still not started — correctly so.** Steps 9 and 10 are both
-    complete, but neither produced a classifier that beats "always predict
-    up": every single-ticker and pooled configuration tested lands at a tie,
-    a near-miss, or a nominal edge too small to trust (Section 7). Step 11
-    (relative-return label) is the last untried lever before concluding the
-    validation phase one way or the other. Per Section 9's guardrail, the
-    sealed test block stays untouched until something actually clears the
-    baseline on validation -- "no beat found across a well-tested basket of
-    stocks" isn't itself a green light to move on to test.
+    as-is. **Deliberately still not started.** Every step above is now
+    complete and every candidate explanation on the original list has been
+    tried and ruled out (Section 7) -- by Section 9's guardrail alone, this
+    would now be the point to run the test block once and close out the
+    validation phase. **Explicitly decided to hold off anyway**: a planned
+    second phase of this project, in a fairly different direction, may
+    still want to check its own results against this same sealed test
+    block later, and that only works if it's never been looked at. Spending
+    it now on a "just to see" check -- with no candidate that beat
+    baseline, and thus low expected information value given how consistent
+    the negative result has been -- was judged not worth foreclosing that
+    option. Revisit if/when the second phase is defined and it's clear
+    whether it still wants this same held-out set.
 
 **Context for why these two steps were chosen, and what's left now that
 they're both done:** three candidate explanations were tried and ruled out
@@ -1326,19 +1365,31 @@ before; the multi-stock/pooling work replicated "no beat" across seven
 genuinely different stocks rather than finding it was an AAPL artifact.
 Polygon's own `insights` sentiment -- previously "not pursued for now" --
 was tried directly and **ruled out** for a structural reason (no historical
-coverage before mid-2024), not deferred by choice. **The one remaining
-untried lever from the original candidate list is reconsidering the label
-itself**: predicting a stock's return *relative to* a benchmark (e.g. QQQ),
-rather than raw direction, given that several of these stocks' strong
-2023-2024 drift makes "always predict up" an unusually strong baseline to
-begin with. **Decided as the next step (Section 8, step 11) -- in progress.**
-If this also fails to produce a robust beat, the honest conclusion will be
-that, at this timescale and with this feature set, sentiment doesn't carry a
-robust directional (or relative-return) edge for large-cap tech stocks --
-reported as the validation-phase result, per Section 5's expectation that
-real results in this space often land unremarkably in the 52-56% range, with
-the sealed test block never touched since nothing ever earned the right to
-be checked against it.
+coverage before mid-2024), not deferred by choice. **The last remaining
+untried lever, reconsidering the label itself, is now also done** (Section
+8, step 11): predicting a stock's return *relative to* a benchmark (QQQ)
+instead of raw direction, which is exactly the reframing needed given how
+much of "always predict up"'s strength came from shared market drift rather
+than anything sentiment-related. **It also did not produce a robust beat**
+-- pooled across all seven tickers, both classifiers landed almost exactly
+on chance (50.58%/50.00%) against a baseline that itself fell to barely
+above chance (51.08%) once drift was netted out. Every candidate
+explanation from the original list has now been tried and ruled out.
+
+**Honest conclusion, as of this document**: at this timescale (2-day
+lookback, 1-session horizon) and with this feature set (FinBERT sentiment,
+aggregated into `article_count`/`dispersion`/`recency-weighted mean`/
+`confidence`), sentiment does not carry a robust directional edge for the
+Big Seven large-cap tech stocks -- under raw direction, relative return,
+single-ticker, or pooled evaluation. This is reported as the validation-
+phase result, per Section 5's expectation that real results in this space
+often land unremarkably in the 52-56% range -- a tie or a coin flip is not
+a failure of execution, it's information. **The sealed test block has been
+deliberately left untouched, not run**: not only because nothing beat
+baseline (Section 9), but because a planned, differently-directed second
+phase of this project may still want a genuinely blind check against it
+later, which requires it stay unseen. This closes the validation phase
+described throughout Sections 6-8 of this document.
 
 ---
 
