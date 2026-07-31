@@ -37,9 +37,16 @@ class DatasetBuilder:
         self.aggregator = aggregator or SentimentAggregator()
         self.price_service = price_service or PriceLabelService()
 
-    def build_example(self, ticker, decision_date, lookback_days, horizon_days):
+    def build_example(self, ticker, decision_date, lookback_days, horizon_days, benchmark=None):
         """Returns a labeled example dict, or None if there weren't enough
-        scored articles or no leakage-safe price label exists for this date."""
+        scored articles or no leakage-safe price label exists for this date.
+
+        benchmark: if given (e.g. "QQQ"), the label is computed relative to
+        that benchmark's return over the same window (sign(stock_return -
+        benchmark_return), see prices/labels.py's get_relative_price_label)
+        instead of the stock's raw direction. Sentiment features are
+        unaffected either way -- only the label/return differ.
+        """
         news_window_start = resolve_news_window(decision_date, lookback_days=lookback_days)
         articles = self.news_client.fetch(ticker, news_window_start, decision_date)
         articles = dedupe_articles(articles)
@@ -50,7 +57,13 @@ class DatasetBuilder:
         if features is None:
             return None
 
-        price_info = self.price_service.get_label(ticker, decision_date, horizon_days=horizon_days)
+        if benchmark:
+            price_info = self.price_service.get_relative_label(
+                ticker, benchmark, decision_date, horizon_days=horizon_days,
+                deadband=config.RELATIVE_RETURN_DEADBAND,
+            )
+        else:
+            price_info = self.price_service.get_label(ticker, decision_date, horizon_days=horizon_days)
         if price_info is None:
             return None
 
@@ -60,15 +73,16 @@ class DatasetBuilder:
             "lookback_days": lookback_days,
             "horizon_days": horizon_days,
             "model_id": self.scorer.model_id,
+            "benchmark": benchmark or "",
             "features": features,
             "label": price_info["label"],
             "actual_return": price_info["return"],
         }
 
-    def build_many(self, ticker, decision_dates, lookback_days, horizon_days):
+    def build_many(self, ticker, decision_dates, lookback_days, horizon_days, benchmark=None):
         examples = []
         for decision_date in decision_dates:
-            example = self.build_example(ticker, decision_date, lookback_days, horizon_days)
+            example = self.build_example(ticker, decision_date, lookback_days, horizon_days, benchmark=benchmark)
             if example is not None:
                 examples.append(example)
         return examples
@@ -76,8 +90,9 @@ class DatasetBuilder:
 
 class TrainingExampleStore:
     """Persists labeled examples, keyed by (ticker, decision_date, lookback_days,
-    horizon_days, model_id) so the same date can be re-exported under a
-    different lookback/horizon sweep -- or a different sentiment model --
+    horizon_days, model_id, benchmark) so the same date can be re-exported
+    under a different lookback/horizon sweep, a different sentiment model, or
+    a different label variant (raw direction vs. relative-to-benchmark)
     without colliding with a previous row.
     """
 
@@ -87,14 +102,15 @@ class TrainingExampleStore:
     def _insert(self, example):
         self.conn.execute(
             "INSERT OR REPLACE INTO training_examples "
-            "(ticker, decision_date, lookback_days, horizon_days, model_id, split, features, label, actual_return) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(ticker, decision_date, lookback_days, horizon_days, model_id, benchmark, split, features, label, actual_return) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 example["ticker"],
                 example["decision_date"],
                 example["lookback_days"],
                 example["horizon_days"],
                 example.get("model_id", "ProsusAI/finbert"),
+                example.get("benchmark", ""),
                 resolve_split(example["decision_date"]),
                 json.dumps(example["features"]),
                 example["label"],
@@ -111,10 +127,10 @@ class TrainingExampleStore:
             self._insert(example)
         self.conn.commit()
 
-    def reconcile(self, ticker, lookback_days, horizon_days, model_id, attempted_dates, successful_dates):
+    def reconcile(self, ticker, lookback_days, horizon_days, model_id, attempted_dates, successful_dates, benchmark=""):
         """Deletes any existing rows for this (ticker, lookback_days,
-        horizon_days, model_id) whose decision_date was attempted this run
-        but no longer produces a valid example.
+        horizon_days, model_id, benchmark) whose decision_date was attempted
+        this run but no longer produces a valid example.
 
         Without this, a pipeline logic change (e.g. a stricter article
         filter that newly zeroes out a date's articles) leaves that date's
@@ -131,15 +147,24 @@ class TrainingExampleStore:
         placeholders = ",".join("?" for _ in stale_dates)
         self.conn.execute(
             f"DELETE FROM training_examples WHERE ticker = ? AND lookback_days = ? AND horizon_days = ? "
-            f"AND model_id = ? AND decision_date IN ({placeholders})",
-            (ticker, lookback_days, horizon_days, model_id, *stale_dates),
+            f"AND model_id = ? AND benchmark = ? AND decision_date IN ({placeholders})",
+            (ticker, lookback_days, horizon_days, model_id, benchmark, *stale_dates),
         )
         self.conn.commit()
 
-    def load(self, ticker=None, split=None, lookback_days=None, horizon_days=None, model_id=None):
-        """Returns matching rows as dicts, with `features` parsed back from JSON."""
-        query = "SELECT * FROM training_examples WHERE 1=1"
-        params = []
+    def load(self, ticker=None, split=None, lookback_days=None, horizon_days=None, model_id=None, benchmark=""):
+        """Returns matching rows as dicts, with `features` parsed back from JSON.
+
+        benchmark defaults to "" (raw-direction rows), not "no filter" --
+        unlike the other params, which default to None meaning "don't
+        filter on this." A relative-return row (benchmark="QQQ", say) has a
+        completely different label/return meaning than a raw-direction row
+        for the same (ticker, decision_date, ...), so mixing them into one
+        training matrix by accident would be silently wrong, not just messy.
+        Pass benchmark explicitly to load the relative-return variant.
+        """
+        query = "SELECT * FROM training_examples WHERE benchmark = ?"
+        params = [benchmark]
         if ticker is not None:
             query += " AND ticker = ?"
             params.append(ticker)
@@ -165,6 +190,7 @@ class TrainingExampleStore:
                 "lookback_days": row["lookback_days"],
                 "horizon_days": row["horizon_days"],
                 "model_id": row["model_id"],
+                "benchmark": row["benchmark"],
                 "split": row["split"],
                 "features": json.loads(row["features"]),
                 "label": row["label"],

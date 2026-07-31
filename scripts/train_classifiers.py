@@ -20,7 +20,7 @@ Install once:
     pip install scikit-learn xgboost joblib
 
 Run:
-    python -m scripts.train_classifiers [model_id] [lookback_days] [horizon_days] [tickers]
+    python -m scripts.train_classifiers [model_id] [lookback_days] [horizon_days] [tickers] [benchmark]
 
 model_id selects which sentiment scorer's training_examples rows to train on
 (defaults to ProsusAI/finbert); pass models/finbert-finetuned-sentiment to
@@ -44,6 +44,13 @@ deliberately NOT one of FEATURE_KEYS -- keeping the feature set ticker-
 agnostic is what makes this a real test of whether the sentiment->price
 relationship generalizes, rather than letting the model just memorize which
 ticker tends to go up more.
+benchmark is unset by default (raw direction label, config.DEADBAND); pass
+e.g. QQQ to train/evaluate on the relative-return label variant instead
+(sign(stock_return - benchmark_return), config.RELATIVE_RETURN_DEADBAND) --
+must already be built via build_training_dataset.py. Baselines are scored
+against whichever label variant is selected, via BaselineEvaluator's own
+benchmark param, so a "no-news" comparison is always apples-to-apples with
+what the classifier is being evaluated against.
 """
 
 import os
@@ -135,19 +142,20 @@ def _normalize_tickers(tickers):
     return list(tickers)
 
 
-def main(tickers=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/finbert"):
+def main(tickers=None, lookback_days=None, horizon_days=None, model_id="ProsusAI/finbert", benchmark=None):
     tickers = _normalize_tickers(tickers)
     lookback_days = lookback_days or config.LOOKBACK_DAYS
     horizon_days = horizon_days or config.PREDICTION_HORIZON_DAYS
     pooled = len(tickers) > 1
-    print(f"Training on training_examples rows built with model_id={model_id}, tickers={tickers}")
+    label_desc = f"relative to {benchmark}" if benchmark else "raw direction"
+    print(f"Training on training_examples rows built with model_id={model_id}, tickers={tickers}, label={label_desc}")
 
     store = TrainingExampleStore()
     train_rows = []
     validation_rows = []
     for ticker in tickers:
-        ticker_train = store.load(ticker=ticker, split="train", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
-        ticker_validation = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id)
+        ticker_train = store.load(ticker=ticker, split="train", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id, benchmark=benchmark or "")
+        ticker_validation = store.load(ticker=ticker, split="validation", lookback_days=lookback_days, horizon_days=horizon_days, model_id=model_id, benchmark=benchmark or "")
         print(f"  {ticker}: {len(ticker_train)} train rows, {len(ticker_validation)} validation rows")
         train_rows += ticker_train
         validation_rows += ticker_validation
@@ -186,6 +194,7 @@ def main(tickers=None, lookback_days=None, horizon_days=None, model_id="ProsusAI
 
     model_id_slug = re.sub(r"[^A-Za-z0-9]+", "_", model_id).strip("_")
     tickers_slug = "_".join(tickers)
+    label_slug = f"vs_{benchmark}" if benchmark else "direction"
     os.makedirs("models/classifiers", exist_ok=True)
 
     print("\nModel results on validation split:")
@@ -202,7 +211,7 @@ def main(tickers=None, lookback_days=None, horizon_days=None, model_id="ProsusAI
                     f"    {ticker:6s}: {ticker_summary['success_rate']:.2%} "
                     f"({ticker_summary['successes']}/{ticker_summary['total']})"
                 )
-        joblib.dump(model, f"models/classifiers/{name}_{model_id_slug}_{tickers_slug}_lb{lookback_days}_hz{horizon_days}.joblib")
+        joblib.dump(model, f"models/classifiers/{name}_{model_id_slug}_{tickers_slug}_{label_slug}_lb{lookback_days}_hz{horizon_days}.joblib")
 
     print("\nBaseline results on the same validation dates:")
     baseline_evaluator = BaselineEvaluator()
@@ -215,7 +224,7 @@ def main(tickers=None, lookback_days=None, horizon_days=None, model_id="ProsusAI
         total_sample = 0
         for ticker in tickers:
             ticker_dates = [row["decision_date"] for row in validation_usable_rows if row["ticker"] == ticker]
-            summary = baseline_evaluator.evaluate(baseline, ticker, ticker_dates, horizon_days=horizon_days)
+            summary = baseline_evaluator.evaluate(baseline, ticker, ticker_dates, horizon_days=horizon_days, benchmark=benchmark)
             total_successes += summary["success_count"]
             total_sample += summary["sample_count"]
         rate = (total_successes / total_sample) if total_sample else 0.0
@@ -236,4 +245,5 @@ if __name__ == "__main__":
     lookback_days = int(sys.argv[2]) if len(sys.argv) > 2 else None
     horizon_days = int(sys.argv[3]) if len(sys.argv) > 3 else None
     tickers = sys.argv[4].split(",") if len(sys.argv) > 4 else None
-    main(tickers=tickers, model_id=model_id, lookback_days=lookback_days, horizon_days=horizon_days)
+    benchmark = sys.argv[5] if len(sys.argv) > 5 else None
+    main(tickers=tickers, model_id=model_id, lookback_days=lookback_days, horizon_days=horizon_days, benchmark=benchmark)

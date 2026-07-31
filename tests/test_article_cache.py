@@ -76,6 +76,59 @@ class ArticleCacheTests(unittest.TestCase):
 
             self.assertIsNone(articles[0]["tickers"])
 
+    def test_article_shared_across_tickers_stays_visible_after_a_later_fetch_reassigns_it(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            shared_article = {
+                "id": "shared-1", "time": None, "title": "Big Tech roundup",
+                "description": "d", "tickers": ["AAPL", "MSFT"],
+            }
+            # AAPL fetches and stores it first.
+            article_cache.store("AAPL", [shared_article])
+            article_cache.record_fetch("AAPL", "2024-08-01", "2024-08-05")
+
+            # Later, MSFT's own fetch re-stores the SAME article id (Polygon
+            # returns the same id for any ticker query it matches) --
+            # INSERT OR REPLACE reassigns the `ticker` column to MSFT.
+            article_cache.store("MSFT", [shared_article])
+            article_cache.record_fetch("MSFT", "2024-08-01", "2024-08-05")
+
+            # AAPL's query must still find it via the tickers tag list, even
+            # though the scalar `ticker` column now says "MSFT" -- this was
+            # the real bug (article silently vanished from AAPL's results).
+            aapl_articles = article_cache.get_window("AAPL", "2024-08-01", "2024-08-05")
+            msft_articles = article_cache.get_window("MSFT", "2024-08-01", "2024-08-05")
+
+            self.assertEqual([a["id"] for a in aapl_articles], ["shared-1"])
+            self.assertEqual([a["id"] for a in msft_articles], ["shared-1"])
+
+    def test_legacy_row_without_tickers_only_visible_to_its_owning_ticker(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            # No "tickers" key -- simulates a pre-backfill legacy row, which
+            # must fall back to the scalar `ticker` column, same as before.
+            article_cache.store("AAPL", [{"id": "legacy-1", "time": None, "title": "t", "description": "d"}])
+            article_cache.record_fetch("AAPL", "2024-08-01", "2024-08-05")
+            article_cache.record_fetch("MSFT", "2024-08-01", "2024-08-05")
+
+            self.assertEqual([a["id"] for a in article_cache.get_window("AAPL", "2024-08-01", "2024-08-05")], ["legacy-1"])
+            self.assertEqual(article_cache.get_window("MSFT", "2024-08-01", "2024-08-05"), [])
+
+    def test_ticker_membership_in_tickers_tag_is_case_insensitive(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            cache_path = os.path.join(temp_dir, "cache.db")
+            article_cache = ArticleCache(cache_path)
+            article_cache.store("AAPL", [
+                {"id": "a1", "time": None, "title": "t", "description": "d", "tickers": ["aapl"]},
+            ])
+            article_cache.record_fetch("AAPL", "2024-08-01", "2024-08-05")
+
+            articles = article_cache.get_window("AAPL", "2024-08-01", "2024-08-05")
+
+            self.assertEqual([a["id"] for a in articles], ["a1"])
+
 
 if __name__ == "__main__":
     unittest.main()

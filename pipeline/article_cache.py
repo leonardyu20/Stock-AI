@@ -50,7 +50,22 @@ class ArticleCache:
 
     def get_window(self, ticker, start, end):
         """Cached articles for `ticker` inside [start, end], or None if this
-        window was never actually fetched (as opposed to fetched-and-empty)."""
+        window was never actually fetched (as opposed to fetched-and-empty).
+
+        Relevance is determined from the `tickers` JSON tag list (every
+        ticker Polygon associates with the article), not the `ticker` column
+        alone. `ticker` just records whichever fetch call most recently
+        stored the row -- and since Polygon returns the SAME article id for
+        every ticker query it matches (a "Big Tech roundup" piece is
+        returned by queries for AAPL, MSFT, NVDA, ...), INSERT OR REPLACE in
+        store() means a later ticker's fetch silently reassigns that column,
+        making the article invisible to every other ticker that's also
+        genuinely tagged on it. This was a real bug found when a multi-stock
+        rebuild for AAPL came back short: articles it was still tagged on
+        had been "claimed" by MSFT/GOOGL/AMZN fetched afterwards. `tickers`
+        is `None` only for legacy rows fetched before that field was
+        captured -- those fall back to the `ticker` column, same as before.
+        """
         start_dt, end_dt = build_polygon_window_bounds(start, end)
 
         covered = self.conn.execute(
@@ -61,11 +76,24 @@ class ArticleCache:
             return None
 
         rows = self.conn.execute(
-            "SELECT id, time, title, description, tickers FROM articles "
-            "WHERE ticker = ? AND (time IS NULL OR (time >= ? AND time <= ?))",
-            (ticker, start_dt.isoformat(), end_dt.isoformat()),
+            "SELECT id, ticker, time, title, description, tickers FROM articles "
+            "WHERE (time IS NULL OR (time >= ? AND time <= ?))",
+            (start_dt.isoformat(), end_dt.isoformat()),
         ).fetchall()
-        return [_row_to_article(row) for row in rows]
+
+        ticker_upper = ticker.upper()
+        matching = []
+        for row in rows:
+            tickers_value = row["tickers"]
+            if tickers_value is not None:
+                tagged = json.loads(tickers_value)
+                if not any(t.upper() == ticker_upper for t in tagged):
+                    continue
+            elif row["ticker"] != ticker:
+                continue
+            matching.append(row)
+
+        return [_row_to_article(row) for row in matching]
 
     def record_fetch(self, ticker, start, end):
         """Record that this window was actually queried against Polygon.

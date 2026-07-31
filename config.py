@@ -27,6 +27,19 @@ LOOKBACK_DAYS = 2  # number of calendar days of news history to include before T
 PREDICTION_HORIZON_DAYS = 1  # number of trading sessions ahead to compare
 DEADBAND = 0.005  # locked per project_summary.md Section 3: moves smaller than
 # this (as a fraction of price) are labeled "flat", not forced into up/down.
+RELATIVE_RETURN_DEADBAND = 0.00343  # locked per project_summary.md Section 3:
+# the deadband for the relative-return label variant (sign(stock_return -
+# benchmark_return), see prices/labels.py's get_relative_price_label).
+# Deliberately separate from DEADBAND, not a replacement for it -- relative
+# return has a smaller natural scale than raw return (much of a day's
+# variance is shared market-wide movement that cancels out in the
+# difference), so reusing 0.5% would silently label far more days "flat"
+# (43% vs. DEADBAND's 31%) for reasons that have nothing to do with the
+# labeling task's difficulty. Chosen by percentile-matching on AAPL's
+# already-built data: the threshold on |relative_return| that reproduces the
+# same ~31.24% flat fraction DEADBAND produces on |raw_return| -- decided
+# before training/evaluating any classifier on this label variant, not
+# tuned against a result.
 PRICE_CACHE_START_BUFFER_DAYS = 7
 PRICE_CACHE_END_BUFFER_DAYS = 7
 SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing

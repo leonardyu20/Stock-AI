@@ -259,3 +259,54 @@ def get_price_label(ticker, T, horizon_days=1, deadband=config.DEADBAND, cache_p
         "return": ret,
         "label": label,
     }
+
+
+def get_relative_price_label(ticker, benchmark, T, horizon_days=1, deadband=config.DEADBAND, cache_path=PRICE_CACHE_PATH):
+    """Like get_price_label, but the label is derived from the stock's return
+    RELATIVE TO a benchmark's return over the same window, not the stock's
+    raw return -- sign(stock_return - benchmark_return) instead of
+    sign(stock_return).
+
+    Motivation (project_summary.md Section 8): a stock with a strong
+    multi-year upward drift makes "always predict up" a stubbornly hard
+    baseline to beat on raw direction, since a model doesn't need to predict
+    direction well, just better than the market's own drift. Relative return
+    nets that shared drift out, testing whether sentiment predicts genuine
+    outperformance/underperformance instead.
+
+    Returns a dict with "return" (the relative return) and "label", plus
+    "stock_return"/"benchmark_return" for inspection, or None if either
+    leg's label can't be computed, or if the two legs somehow resolve to
+    different reference/future sessions (e.g. one ticker has a data gap) --
+    comparing mismatched windows would be worse than declining to label.
+    """
+    stock_info = get_price_label(ticker, T, horizon_days=horizon_days, deadband=0.0, cache_path=cache_path)
+    benchmark_info = get_price_label(benchmark, T, horizon_days=horizon_days, deadband=0.0, cache_path=cache_path)
+    if stock_info is None or benchmark_info is None:
+        return None
+
+    if (
+        stock_info["ref_date"] != benchmark_info["ref_date"]
+        or stock_info["future_date"] != benchmark_info["future_date"]
+    ):
+        return None
+
+    relative_return = stock_info["return"] - benchmark_info["return"]
+    if abs(relative_return) < deadband:
+        label = "flat"
+    elif relative_return > 0:
+        label = "up"
+    else:
+        label = "down"
+
+    return {
+        "ticker": ticker,
+        "benchmark": benchmark,
+        "T": stock_info["T"],
+        "ref_date": stock_info["ref_date"],
+        "future_date": stock_info["future_date"],
+        "stock_return": stock_info["return"],
+        "benchmark_return": benchmark_info["return"],
+        "return": relative_return,
+        "label": label,
+    }

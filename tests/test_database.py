@@ -45,6 +45,46 @@ class TrainingExamplesMigrationTests(unittest.TestCase):
             self.assertEqual(rows[0]["label"], "up")
 
 
+class TrainingExamplesBenchmarkMigrationTests(unittest.TestCase):
+    def test_training_examples_migration_backfills_benchmark_as_empty_string(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "legacy.db")
+
+            # Simulate a database created after model_id existed but before
+            # benchmark did.
+            legacy_conn = sqlite3.connect(db_path)
+            legacy_conn.execute(
+                """
+                CREATE TABLE training_examples (
+                    ticker TEXT NOT NULL,
+                    decision_date TEXT NOT NULL,
+                    lookback_days INTEGER NOT NULL,
+                    horizon_days INTEGER NOT NULL,
+                    model_id TEXT NOT NULL DEFAULT 'ProsusAI/finbert',
+                    split TEXT,
+                    features TEXT NOT NULL,
+                    label TEXT NOT NULL,
+                    actual_return REAL,
+                    PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days, model_id)
+                )
+                """
+            )
+            legacy_conn.execute(
+                "INSERT INTO training_examples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("AAPL", "2023-05-01", 2, 1, "ProsusAI/finbert", "train", '{"mean_sentiment": 0.1}', "up", 0.01),
+            )
+            legacy_conn.commit()
+            legacy_conn.close()
+
+            conn = database.connect(db_path)
+            rows = conn.execute("SELECT * FROM training_examples").fetchall()
+
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["benchmark"], "")
+            self.assertEqual(rows[0]["ticker"], "AAPL")
+            self.assertEqual(rows[0]["label"], "up")
+
+
 class ArticlesTickersMigrationTests(unittest.TestCase):
     def test_articles_migration_adds_nullable_tickers_column(self):
         with tempfile.TemporaryDirectory() as temp_dir:

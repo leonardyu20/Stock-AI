@@ -186,6 +186,7 @@ Key modeling decisions already made and reasoned through:
 | Data window (lookback) | **Locked: 2 calendar days** | Financial news decays fast; longer windows dilute more than they add. Originally chosen via an ad hoc (non-walk-forward) sweep; **re-examined with a proper walk-forward `GridSearchRunner`** (Section 7) over a locked grid (lookback ∈ {1,2,3,5,7}, horizon ∈ {1,2,3}) -- no combination robustly beat the always-up baseline across folds, and the closest candidate (1-day lookback) showed no real improvement when actually trained/evaluated. Kept at 2 days: not because it's proven best, but because the 1-day alternative wasn't proven better either. Interpreted as calendar days before T; wired as `config.LOOKBACK_DAYS`. |
 | Prediction horizon | **Locked: 1 trading session** (next-day close vs. close at T) | Re-examined alongside the lookback window (see above); every tested horizon in {1,2,3} performed worse than horizon=1 on the stability criterion. Realized as `prices.labels.get_price_label(..., horizon_days=1)`; wired as `config.PREDICTION_HORIZON_DAYS`; horizon counts **trading** sessions, not calendar days. |
 | Deadband | **Locked: 0.5%** | Moves smaller than this threshold are dropped/labeled "flat," not forced into up/down, or the model trains on noise. Wired as `config.DEADBAND`, the default for the `deadband` arg of `get_price_label`/`get_price_momentum_signal`. About 30% of rows land in "flat" at this threshold and are excluded from the binary up/down training task. |
+| Relative-return deadband | **Locked: 0.343%** | A *separate* deadband for the relative-return label variant (Section 7/8's label-reconsideration session) -- deliberately not the same 0.5% as raw direction, since relative return (stock return minus benchmark return) has a smaller natural scale (much of a day's variance is shared market-wide movement that cancels out in the difference; median \|relative_return\| 0.58% vs. median \|raw_return\| 0.77% on AAPL). Reusing 0.5% would silently push 43% of rows to "flat" instead of the intended ~30%, for reasons unrelated to task difficulty. Chosen by **percentile-matching**: the threshold on AAPL's already-built \|relative_return\| distribution that reproduces the exact same ~31.24% flat fraction `DEADBAND` produces on \|raw_return\| -- decided before training/evaluating any classifier on this label variant, not tuned against a result. Wired as `config.RELATIVE_RETURN_DEADBAND`, used by `DatasetBuilder.build_example` only when a `benchmark` is given. |
 | Sentiment scoring text | Title + description (Polygon free/basic tier does not reliably provide full article body) | Deliberate simplification, not an oversight. Revisit if full-text access is added later. |
 | Base model for Stage 1 | FinBERT (`ProsusAI/finbert`) | Truncates at 512 tokens — irrelevant at title+description length, but note if full text is ever used. |
 | Stock / date range for first pass | Pick ONE liquid, heavily-covered stock (currently `AAPL` used in examples) | Do the sample-count math: ~250 trading days/year → three-way split leaves small blocks. Widen range if needed. |
@@ -1118,6 +1119,101 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
 - Per Section 9, the sealed test block remains untouched -- correctly so,
   since nothing has yet beaten the baseline it would need to clear first.
 
+### Implemented in the relative-return label session
+
+- **Benchmark price data cached.** `scripts/warm_benchmark_price_cache.py`
+  (new) primes QQQ's daily bars across the locked date-block span via
+  yfinance -- cheap and not rate-limited the way Polygon is, unlike every
+  other data-acquisition step in this project. 502 trading days cached,
+  matching every stock's trading calendar exactly.
+- **`prices/labels.py`'s new `get_relative_price_label(ticker, benchmark, T,
+  ...)`** computes `sign(stock_return - benchmark_return)` instead of raw
+  direction, reusing `get_price_label` for each leg and refusing to label
+  (returns `None`) if the two legs resolve to different reference/future
+  trading sessions -- a defensive check against ever comparing mismatched
+  windows, even though in practice AAPL and QQQ share an identical US
+  trading calendar.
+- **`training_examples` gained a `benchmark` column**, added to its primary
+  key (`_migrate_training_examples_add_benchmark`, same rename/recreate/copy
+  pattern as the earlier `model_id` migration) so a relative-return-labeled
+  row can coexist with the raw-direction row for the same
+  (ticker, decision_date, lookback_days, horizon_days, model_id) instead of
+  colliding. Defaults to `''` (empty string), deliberately not `NULL` --
+  SQLite doesn't treat two `NULL`s as equal for uniqueness, so a nullable
+  column in a composite primary key would have broken `INSERT OR REPLACE`'s
+  ability to find the existing raw-direction row to overwrite.
+  `TrainingExampleStore.load()` defaults `benchmark=""` (not "no filter"),
+  so code that doesn't know about this variant can never accidentally mix
+  relative-return rows into a raw-direction training matrix.
+  `DatasetBuilder.build_example`/`build_training_dataset.py` both take an
+  optional `benchmark` (CLI: trailing positional arg) that switches which
+  label gets computed; sentiment features are computed identically either
+  way, only the label/return differ.
+- **Found and fixed a real, previously-latent bug this surfaced**:
+  `ArticleCache.get_window` filtered articles by the scalar `ticker` column,
+  which `store()`'s `INSERT OR REPLACE` silently reassigns whenever a
+  *later* ticker's fetch touches the same Polygon article id -- and Polygon
+  returns the same id for every ticker query an article matches (a "Big Tech
+  roundup" piece is returned by queries for AAPL, MSFT, NVDA, ...). Since the
+  multi-stock session fetched six more tickers after AAPL, several
+  genuinely-AAPL-tagged articles had been silently "claimed" by MSFT/GOOGL/
+  AMZN's later fetches, becoming invisible to any *fresh* rebuild of AAPL's
+  dataset (discovered exactly this way: rebuilding AAPL's relative-return
+  variant came back 488/502 instead of the expected 493/502). Verified
+  directly: 6 articles in one 3-day AAPL window were still correctly tagged
+  `"AAPL"` in their `tickers` list but "owned" by MSFT/GOOGL/AMZN in the
+  scalar column. **Fixed** by making `get_window` check membership in the
+  `tickers` JSON tag list (the real source of truth) instead, falling back
+  to the scalar column only for legacy rows where `tickers IS NULL`.
+  Every dataset already built and saved (AAPL/NVDA/MSFT/GOOGL/AMZN/META/TSLA,
+  and every reported pooling result) predates this bug's relevance to it --
+  each was saved immediately after its own fetch, before any later ticker
+  could have clobbered it -- so nothing already reported needed correcting.
+  But any *future* rebuild of an earlier ticker would have silently lost
+  coverage without this fix. Covered by 3 new tests (shared article stays
+  visible to both tickers; legacy `tickers IS NULL` rows still fall back to
+  the scalar column; ticker matching is case-insensitive). Rebuilt AAPL's
+  relative-return dataset after the fix: 493/502, exactly matching the
+  raw-direction dataset's date coverage (verified: zero date-set difference).
+- **Discovered the raw 0.5% deadband doesn't transfer to relative return**,
+  and recalibrated rather than reusing it uncritically. AAPL's raw-direction
+  label distribution (189 up / 150 down / 154 flat) is up-skewed, exactly
+  why "always predict up" is a hard baseline; applying the *same* 0.5%
+  threshold to relative return produced 135 up / 144 down / **214 flat**
+  (43.4%, vs. raw's 31.2%) -- relative return's median magnitude (0.58%) is
+  meaningfully smaller than raw return's (0.77%), so the same absolute
+  cutoff discards far more days for reasons unrelated to the labeling task's
+  difficulty. **Locked a new, separate `config.RELATIVE_RETURN_DEADBAND` =
+  0.343%** via percentile-matching -- the threshold on AAPL's already-built
+  \|relative_return\| distribution that reproduces the *same* ~31.24% flat
+  fraction `DEADBAND` produces on \|raw_return\|, decided before training or
+  evaluating any classifier on this label variant (not tuned against a
+  result -- see Section 9's guardrail on exactly this kind of change).
+  Result under the locked value: 171 up / 168 down / 154 flat -- close to an
+  even split, and recovering the same ~339 usable (non-flat) rows the
+  raw-direction task always had, instead of losing 60 extra rows to an
+  inflated flat bucket.
+- **Baseline reconsidered for this framing too, not yet re-evaluated.**
+  With relative-return labels nearly balanced (171/168), "always predict
+  up" stops being the natural baseline; a 50/50 random baseline (plus
+  "always predict the majority relative-direction," currently "down" at
+  ~52%, mirroring how "always up" served as a baseline before) is the
+  planned comparison once a classifier is actually trained on this variant.
+- Test suite grew from 63 to 76 (relative-price-label tests in
+  `test_prices.py`, the benchmark migration in `test_database.py`, benchmark
+  threading in `test_dataset.py`, and the 3 article-ownership-bug tests in
+  `test_article_cache.py`). All passing.
+
+**Not yet implemented (current):**
+- Training/evaluating a classifier on the relative-return label -- the
+  dataset and locked deadband are ready (AAPL only, so far); nothing has
+  been trained on it yet.
+- Rebuilding NVDA/MSFT/GOOGL/AMZN/META/TSLA's relative-return datasets --
+  only AAPL has been built as the end-to-end verification case.
+- Redoing the always-up-baseline-affected multi-stock pooling analysis
+  under this label variant, once trained.
+- Per Section 9, the sealed test block remains untouched.
+
 ---
 
 ## 8. Immediate next steps, in order
@@ -1179,15 +1275,41 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
     count than its raw row count. See Section 7's multi-stock/pooling
     session for the full incremental results (2, 3, then 7 tickers) and the
     final verdict.
-11. Run once, at the very end, on the sealed test block. Report that number
+11. **In progress: reconsider the label itself — predict return *relative
+    to* a benchmark, not raw direction.** The last untried lever from the
+    original candidate list (Section 8's earlier "Context" paragraph).
+    Every Big Seven ticker tested had a meaningfully positive 2023-2024
+    drift, which is exactly what makes "always predict up" such a stubborn
+    baseline throughout Section 7's results -- a model doesn't need to
+    predict direction well, it just needs to predict *better than the
+    market's own upward drift*, which the raw-direction label can't
+    separate from genuine sentiment-driven signal. Redefining the label as
+    `sign(stock_return - benchmark_return)` (benchmark = QQQ) directly tests
+    whether sentiment predicts *outperformance/underperformance*,
+    independent of that drift. **Done so far** (Section 7's relative-return
+    label session): benchmark price data cached; a new, independently-keyed
+    `benchmark` column added to `training_examples`; `get_relative_price_label`
+    implemented; a real article-ownership bug found and fixed along the way
+    (a shared multi-company article could get silently reassigned away from
+    an earlier ticker by a later one's fetch); a separate deadband
+    (`RELATIVE_RETURN_DEADBAND = 0.343%`) locked via percentile-matching,
+    since the raw 0.5% doesn't transfer to relative return's smaller natural
+    scale; AAPL's relative-return dataset built and verified end-to-end
+    (493/502, labels now nearly balanced at 171 up / 168 down / 154 flat).
+    **Not yet done**: rebuilding the other six tickers under this label
+    variant, training/evaluating a classifier on it, and redefining the
+    baseline comparison (labels are now balanced, so 50/50 random -- not
+    "always predict up" -- is the natural primary baseline).
+12. Run once, at the very end, on the sealed test block. Report that number
     as-is. **Still not started — correctly so.** Steps 9 and 10 are both
     complete, but neither produced a classifier that beats "always predict
     up": every single-ticker and pooled configuration tested lands at a tie,
-    a near-miss, or a nominal edge too small to trust (Section 7). Per
-    Section 9's guardrail, the sealed test block stays untouched until
-    something actually clears the baseline on validation -- "no beat found
-    across a well-tested basket of stocks" isn't itself a green light to
-    move on to test.
+    a near-miss, or a nominal edge too small to trust (Section 7). Step 11
+    (relative-return label) is the last untried lever before concluding the
+    validation phase one way or the other. Per Section 9's guardrail, the
+    sealed test block stays untouched until something actually clears the
+    baseline on validation -- "no beat found across a well-tested basket of
+    stocks" isn't itself a green light to move on to test.
 
 **Context for why these two steps were chosen, and what's left now that
 they're both done:** three candidate explanations were tried and ruled out
@@ -1209,12 +1331,14 @@ untried lever from the original candidate list is reconsidering the label
 itself**: predicting a stock's return *relative to* a benchmark (e.g. QQQ),
 rather than raw direction, given that several of these stocks' strong
 2023-2024 drift makes "always predict up" an unusually strong baseline to
-begin with. That's the only thing left before either (a) trying that lever,
-or (b) concluding that, at this timescale and with this feature set,
-sentiment doesn't carry a robust directional edge for large-cap tech stocks
--- and reporting that as the honest result of the validation phase, per
-Section 5's expectation that real results in this space often land
-unremarkably in the 52-56% range.
+begin with. **Decided as the next step (Section 8, step 11) -- in progress.**
+If this also fails to produce a robust beat, the honest conclusion will be
+that, at this timescale and with this feature set, sentiment doesn't carry a
+robust directional (or relative-return) edge for large-cap tech stocks --
+reported as the validation-phase result, per Section 5's expectation that
+real results in this space often land unremarkably in the 52-56% range, with
+the sealed test block never touched since nothing ever earned the right to
+be checked against it.
 
 ---
 

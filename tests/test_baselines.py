@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pipeline.baselines import BaselineEvaluator, MomentumBaseline, RandomBaseline
+from pipeline.baselines import AlwaysUpBaseline, BaselineEvaluator, MomentumBaseline, RandomBaseline
 
 
 class BaselineEvaluatorTests(unittest.TestCase):
@@ -35,6 +35,23 @@ class BaselineEvaluatorTests(unittest.TestCase):
         self.assertEqual(summary["sample_count"], 2)
         self.assertEqual(summary["success_count"], 1)
         self.assertEqual(summary["success_rate"], 0.5)
+
+    def test_evaluate_uses_relative_label_when_benchmark_given(self):
+        with patch("pipeline.price_service.get_price_label", side_effect=AssertionError("should use the relative path")), \
+                patch("pipeline.price_service.get_relative_price_label") as relative_label:
+            relative_label.side_effect = [
+                {"label": "up", "return": 0.01},
+                {"label": "down", "return": -0.02},
+            ]
+
+            baseline = AlwaysUpBaseline()
+            summary = BaselineEvaluator().evaluate(
+                baseline, "NVDA", ["2026-06-03", "2026-06-04"], benchmark="QQQ",
+            )
+
+        self.assertEqual(summary["sample_count"], 2)
+        self.assertEqual(summary["success_count"], 1)
+        self.assertEqual(relative_label.call_args.args[:3], ("NVDA", "QQQ", "2026-06-04"))
 
 
 if __name__ == "__main__":

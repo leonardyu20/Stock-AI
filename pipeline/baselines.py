@@ -57,7 +57,15 @@ class BaselineEvaluator:
         self.prediction_evaluator = prediction_evaluator or PredictionEvaluator()
         self.price_service = price_service or PriceLabelService()
 
-    def evaluate(self, baseline, ticker, decision_dates, horizon_days=config.PREDICTION_HORIZON_DAYS):
+    def evaluate(self, baseline, ticker, decision_dates, horizon_days=config.PREDICTION_HORIZON_DAYS, benchmark=None):
+        """Scores `baseline`'s predictions against the realized label.
+
+        benchmark: if given, baselines are scored against the relative-return
+        label (sign(stock_return - benchmark_return), config.RELATIVE_RETURN_DEADBAND)
+        instead of raw direction -- so a "no-news" baseline is compared on
+        the exact task a classifier trained on that label variant is being
+        evaluated against, not a different one.
+        """
         success_count = 0
         sample_count = 0
         for decision_date in decision_dates:
@@ -65,7 +73,13 @@ class BaselineEvaluator:
             if prediction is None:
                 continue
 
-            price_info = self.price_service.get_label(ticker, decision_date, horizon_days=horizon_days)
+            if benchmark:
+                price_info = self.price_service.get_relative_label(
+                    ticker, benchmark, decision_date, horizon_days=horizon_days,
+                    deadband=config.RELATIVE_RETURN_DEADBAND,
+                )
+            else:
+                price_info = self.price_service.get_label(ticker, decision_date, horizon_days=horizon_days)
             if price_info is None:
                 continue
 

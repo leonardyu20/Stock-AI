@@ -86,16 +86,18 @@ def _init_schema(conn):
             lookback_days INTEGER NOT NULL,
             horizon_days INTEGER NOT NULL,
             model_id TEXT NOT NULL DEFAULT 'ProsusAI/finbert',
+            benchmark TEXT NOT NULL DEFAULT '',
             split TEXT,
             features TEXT NOT NULL,
             label TEXT NOT NULL,
             actual_return REAL,
-            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days, model_id)
+            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days, model_id, benchmark)
         );
         """
     )
     conn.commit()
     _migrate_training_examples_model_id(conn)
+    _migrate_training_examples_add_benchmark(conn)
     _migrate_sentiment_scores_add_probability_columns(conn)
     _migrate_articles_add_tickers_column(conn)
 
@@ -115,6 +117,53 @@ def _migrate_articles_add_tickers_column(conn):
         return
 
     conn.execute("ALTER TABLE articles ADD COLUMN tickers TEXT")
+    conn.commit()
+
+
+def _migrate_training_examples_add_benchmark(conn):
+    """One-time migration for databases created before `benchmark` was part
+    of training_examples' primary key. Without it, a relative-return label
+    variant (sign(stock_return - benchmark_return), see prices/labels.py's
+    get_relative_price_label) would collide with the existing raw-direction
+    rows for the same (ticker, decision_date, lookback_days, horizon_days,
+    model_id) -- the same problem model_id already solves for a second
+    sentiment model's rows.
+
+    `benchmark` defaults to `''` (empty string), not NULL: SQLite doesn't
+    treat two NULLs as equal for uniqueness purposes, so a nullable column
+    in a composite primary key would break INSERT OR REPLACE's ability to
+    detect an existing raw-direction row to overwrite. `''` means "raw
+    direction, no benchmark"; a real ticker string (e.g. "QQQ") means
+    "labeled relative to that benchmark instead." Existing rows are all
+    raw-direction, so they're backfilled with `''`.
+    """
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(training_examples)").fetchall()]
+    if "benchmark" in columns:
+        return
+
+    conn.executescript(
+        """
+        ALTER TABLE training_examples RENAME TO training_examples_pre_benchmark;
+        CREATE TABLE training_examples (
+            ticker TEXT NOT NULL,
+            decision_date TEXT NOT NULL,
+            lookback_days INTEGER NOT NULL,
+            horizon_days INTEGER NOT NULL,
+            model_id TEXT NOT NULL DEFAULT 'ProsusAI/finbert',
+            benchmark TEXT NOT NULL DEFAULT '',
+            split TEXT,
+            features TEXT NOT NULL,
+            label TEXT NOT NULL,
+            actual_return REAL,
+            PRIMARY KEY (ticker, decision_date, lookback_days, horizon_days, model_id, benchmark)
+        );
+        INSERT INTO training_examples
+            (ticker, decision_date, lookback_days, horizon_days, model_id, benchmark, split, features, label, actual_return)
+        SELECT ticker, decision_date, lookback_days, horizon_days, model_id, '', split, features, label, actual_return
+        FROM training_examples_pre_benchmark;
+        DROP TABLE training_examples_pre_benchmark;
+        """
+    )
     conn.commit()
 
 
