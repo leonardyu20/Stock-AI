@@ -25,7 +25,7 @@ class GridSearchRunner:
     folds guard against here is different: picking a (lookback, horizon)
     that happens to fit one period's idiosyncratic price path when evaluated
     as a single flat number against a whole grid -- exactly the
-    multiple-comparisons risk project_summary.md Section 9 warns about
+    multiple-comparisons risk phase_1_summary.md Section 9 warns about
     ("don't grid-search jointly against a single backtest number").
 
     Candidates are ranked by (min_delta, mean_delta) over the always-up

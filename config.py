@@ -25,9 +25,9 @@ RUN_GRID_SEARCH = False  # applies when RUN_MODE == "multi"
 DECISION_DATE = "2024-05-10"  # used when RUN_MODE == "single"
 LOOKBACK_DAYS = 2  # number of calendar days of news history to include before T
 PREDICTION_HORIZON_DAYS = 1  # number of trading sessions ahead to compare
-DEADBAND = 0.005  # locked per project_summary.md Section 3: moves smaller than
+DEADBAND = 0.005  # locked per phase_1_summary.md Section 3: moves smaller than
 # this (as a fraction of price) are labeled "flat", not forced into up/down.
-RELATIVE_RETURN_DEADBAND = 0.00343  # locked per project_summary.md Section 3:
+RELATIVE_RETURN_DEADBAND = 0.00343  # locked per phase_1_summary.md Section 3:
 # the deadband for the relative-return label variant (sign(stock_return -
 # benchmark_return), see prices/labels.py's get_relative_price_label).
 # Deliberately separate from DEADBAND, not a replacement for it -- relative
@@ -45,7 +45,7 @@ PRICE_CACHE_END_BUFFER_DAYS = 7
 SKIP_CACHING_FOR_TESTING = False  # when True, skip article/FinBERT cache lookup and writing
 RUN_BASELINES = True  # when True, run random/always-up/momentum baseline evaluations
 
-# Locked date-block split (project_summary.md Section 4) -- decided in advance,
+# Locked date-block split (phase_1_summary.md Section 4) -- decided in advance,
 # not to be adjusted after looking at results. training: model fitting only.
 # validation: walk-forward window/feature/hyperparameter tuning only. test:
 # touched exactly once, at the very end.

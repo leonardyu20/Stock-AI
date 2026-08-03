@@ -8,7 +8,7 @@ sentiment pipeline is trying to predict:
         --> future close (`horizon` trading sessions later)
         --> signed return --> {up, down, flat}
 
-This is the "price label" side of Phase 1 verification (see project_summary.md
+This is the "price label" side of Phase 1 verification (see phase_1_summary.md
 Section 6). It is deliberately built to respect the project's guardrails:
 
   * No look-ahead leakage. The reference close is the close of the last trading
@@ -387,7 +387,7 @@ def get_relative_price_label(ticker, benchmark, T, horizon_days=1, deadband=conf
     raw return -- sign(stock_return - benchmark_return) instead of
     sign(stock_return).
 
-    Motivation (project_summary.md Section 8): a stock with a strong
+    Motivation (phase_1_summary.md Section 8): a stock with a strong
     multi-year upward drift makes "always predict up" a stubbornly hard
     baseline to beat on raw direction, since a model doesn't need to predict
     direction well, just better than the market's own drift. Relative return

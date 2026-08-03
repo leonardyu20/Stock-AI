@@ -32,7 +32,7 @@ tickers defaults to config.STOCK (AAPL) -- pass e.g. NVDA to train/evaluate on
 that ticker's rows instead, or a comma-separated list (e.g. AAPL,NVDA) to pool
 multiple tickers' rows into one shared model (each must already be built via
 build_training_dataset.py). Pooling is a plain concatenation within the
-existing date-based train/validation/test split -- see project_summary.md's
+existing date-based train/validation/test split -- see phase_1_summary.md's
 pooling/cross-sectional session for why that's leakage-safe (the split
 boundary is date-based and ticker-agnostic already) and for the one real
 caveat it doesn't remove: same-date rows across tickers are correlated in

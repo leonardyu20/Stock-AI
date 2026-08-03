@@ -3,7 +3,7 @@ Builds and persists labeled training examples (sentiment features + realized
 price label) for every trading day across the locked date-block split
 (config.DATE_BLOCKS), using the configured lookback/horizon window.
 
-This is the first step toward training Stage 3 (project_summary.md Section 8,
+This is the first step toward training Stage 3 (phase_1_summary.md Section 8,
 step 8) -- nothing can be trained until these rows exist. Examples are keyed
 by (ticker, decision_date, lookback_days, horizon_days, model_id), so
 re-running this under a different lookback/horizon sweep -- or a different

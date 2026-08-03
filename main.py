@@ -4,7 +4,7 @@ Fetch news from Polygon.io and score each article with FinBERT.
 Pipeline:
   Polygon news API --> FinBERT sentiment --> cached scores keyed by article ID
 
-See project_summary.md for the full architecture and layout (config.py/
+See phase_1_summary.md for the full architecture and layout (config.py/
 database.py at the repo root, prices/ and pipeline/ packages, scripts/ for
 standalone entrypoints). This file is the live-pipeline CLI entrypoint: it
 wires the scorer/news client/pipeline together for a single run and reports

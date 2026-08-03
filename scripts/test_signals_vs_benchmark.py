@@ -5,7 +5,7 @@ RsiMomentumBaseline -- see test_momentum_signal.py, test_sma_ratio_signal.py,
 test_rsi_signal.py) against the QQQ-relative label instead: sign(stock_return
 - benchmark_return), config.RELATIVE_RETURN_DEADBAND, rather than raw
 direction. Nets out AAPL's own drift, which is what makes "always predict
-up" a strong baseline to begin with (project_summary.md Section 8) -- so
+up" a strong baseline to begin with (phase_1_summary.md Section 8) -- so
 this checks whether any of these signals predicts genuine outperformance/
 underperformance vs. the market, not just whether AAPL went up.
 

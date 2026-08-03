@@ -1,7 +1,7 @@
 """
 Generic walk-forward search over a single hyperparameter of a price-only
 signal rule -- ranks candidates by delta over the always-up baseline across
-sequential folds, mirroring GridSearchRunner's discipline (project_summary.md
+sequential folds, mirroring GridSearchRunner's discipline (phase_1_summary.md
 Section 9: prefer stable-but-mediocre over spectacular-but-fragile).
 
 Generalized out of the first rule-based signal search (momentum) once a
@@ -45,7 +45,7 @@ class SignalSearch:
         benchmark_return), config.RELATIVE_RETURN_DEADBAND) instead of raw
         direction -- see BaselineEvaluator.evaluate. Nets out shared market
         drift, which is what makes "always predict up" a strong baseline to
-        begin with (project_summary.md Section 8)."""
+        begin with (phase_1_summary.md Section 8)."""
         folds = self._make_folds(n_folds)
         evaluator = BaselineEvaluator()
         always_up = AlwaysUpBaseline()

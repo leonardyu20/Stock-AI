@@ -20,7 +20,7 @@ def _normalize_title(title):
 def dedupe_articles(articles):
     """Keeps the first-seen article per (publish date, normalized title),
     dropping later copies. Deliberately simple exact-match keying, not fuzzy
-    matching -- see project_summary.md's dedup discussion for why."""
+    matching -- see phase_1_summary.md's dedup discussion for why."""
     seen = set()
     deduped = []
     for article in articles:

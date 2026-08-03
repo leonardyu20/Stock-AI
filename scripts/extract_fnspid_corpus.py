@@ -1,6 +1,6 @@
 """
 Extracts a plain-text corpus of Big Seven tech-stock news from FNSPID's CSV
-export, for domain-adaptive MLM pretraining of FinBERT (see project_summary.md's
+export, for domain-adaptive MLM pretraining of FinBERT (see phase_1_summary.md's
 Stage 1 discussion). This step only reads raw article/summary text -- FNSPID's
 own sentiment labels (ChatGPT-generated) are never read here, matching this
 project's guardrail against training on proxy sentiment labels.
