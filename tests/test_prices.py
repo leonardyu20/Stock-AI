@@ -72,6 +72,100 @@ class PriceCacheAndLabelTests(unittest.TestCase):
         self.assertEqual(momentum["reference_date"], "2026-06-08")
         self.assertEqual(momentum["prior_date"], "2026-06-05")
 
+    def test_sma_ratio_signal_computes_price_relative_to_trailing_average(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0, 102.0, 103.0],
+                "Close": [100.0, 102.0, 104.0, 90.0],
+            },
+            index=pd.Index([
+                datetime(2026, 6, 1).date(),
+                datetime(2026, 6, 2).date(),
+                datetime(2026, 6, 3).date(),
+                datetime(2026, 6, 4).date(),
+            ]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_sma_ratio_signal("NVDA", "2026-06-04", window_days=4, deadband=0.0)
+
+        sma = (100.0 + 102.0 + 104.0 + 90.0) / 4  # 99.0
+        expected_ratio = 90.0 / sma - 1.0
+        self.assertAlmostEqual(signal["sma"], sma)
+        self.assertAlmostEqual(signal["ratio"], expected_ratio)
+        self.assertEqual(signal["reference_date"], "2026-06-04")
+        self.assertEqual(signal["label"], "down")
+
+    def test_sma_ratio_signal_none_when_insufficient_history(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0],
+                "Close": [100.0, 102.0],
+            },
+            index=pd.Index([
+                datetime(2026, 6, 1).date(),
+                datetime(2026, 6, 2).date(),
+            ]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_sma_ratio_signal("NVDA", "2026-06-02", window_days=5)
+
+        self.assertIsNone(signal)
+
+    def _rsi_frame(self, closes):
+        return pd.DataFrame(
+            {
+                "Open": closes,
+                "Close": closes,
+            },
+            index=pd.Index([datetime(2026, 6, day).date() for day in range(1, len(closes) + 1)]),
+        )
+
+    def test_rsi_signal_is_overbought_when_all_changes_are_gains(self):
+        frame = self._rsi_frame([100.0, 101.0, 102.0, 103.0, 104.0])  # 4 straight gains
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_rsi_signal("NVDA", "2026-06-05", window_days=4)
+
+        self.assertEqual(signal["rsi"], 100.0)
+        self.assertEqual(signal["regime"], "overbought")
+
+    def test_rsi_signal_is_oversold_when_all_changes_are_losses(self):
+        frame = self._rsi_frame([104.0, 103.0, 102.0, 101.0, 100.0])  # 4 straight losses
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_rsi_signal("NVDA", "2026-06-05", window_days=4)
+
+        self.assertEqual(signal["rsi"], 0.0)
+        self.assertEqual(signal["regime"], "oversold")
+
+    def test_rsi_signal_is_neutral_when_gains_and_losses_balance(self):
+        frame = self._rsi_frame([100.0, 101.0, 100.0, 101.0, 100.0])  # alternating +1/-1
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_rsi_signal("NVDA", "2026-06-05", window_days=4)
+
+        self.assertEqual(signal["rsi"], 50.0)
+        self.assertEqual(signal["regime"], "neutral")
+
+    def test_rsi_signal_is_neutral_when_price_never_moves(self):
+        frame = self._rsi_frame([100.0, 100.0, 100.0, 100.0, 100.0])  # no changes at all
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_rsi_signal("NVDA", "2026-06-05", window_days=4)
+
+        self.assertEqual(signal["rsi"], 50.0)
+        self.assertEqual(signal["regime"], "neutral")
+
+    def test_rsi_signal_none_when_insufficient_history(self):
+        frame = self._rsi_frame([100.0, 101.0, 102.0])  # only 2 changes, window_days=4 needs 5 closes
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_rsi_signal("NVDA", "2026-06-03", window_days=4)
+
+        self.assertIsNone(signal)
+
 
 def _fake_price_info(ticker, ret, ref_date="2026-06-02", future_date="2026-06-03"):
     return {

@@ -49,6 +49,84 @@ class MomentumBaseline:
         return signal["label"]
 
 
+class SmaRatioBaseline:
+    """Predicts from whether price is above/below its own trailing N-session
+    average, no news involved -- price > SMA -> "up", price < SMA -> "down".
+
+    If no explicit window_days is given, reads the current config.LOOKBACK_DAYS
+    setting on each call, matching MomentumBaseline's default behavior so
+    both price-only signals can share a sweep loop.
+    """
+
+    def __init__(self, window_days=None, price_service=None):
+        self._window_days_override = window_days
+        self.price_service = price_service or PriceLabelService()
+
+    def predict(self, ticker, decision_date):
+        window_days = self._window_days_override
+        if window_days is None:
+            window_days = config.LOOKBACK_DAYS
+        signal = self.price_service.get_sma_ratio_signal(ticker, decision_date, window_days=window_days)
+        if signal is None:
+            return None
+        return signal["label"]
+
+
+class RsiContrarianBaseline:
+    """Predicts mean-reversion from RSI's overbought/oversold extremes -- the
+    traditional technical-analysis reading: overbought (RSI >= 70) predicts a
+    pullback ("down"), oversold (RSI <= 30) predicts a bounce ("up"). Returns
+    None (no call, excluded from evaluation) in RSI's neutral zone, since the
+    indicator is only meaningful at its extremes.
+
+    Tested alongside RsiMomentumBaseline as one planned comparison of RSI's
+    two possible interpretations, decided before running either -- not
+    picked after seeing which one performs better.
+    """
+
+    def __init__(self, window_days=None, price_service=None):
+        self._window_days_override = window_days
+        self.price_service = price_service or PriceLabelService()
+
+    def predict(self, ticker, decision_date):
+        window_days = self._window_days_override
+        if window_days is None:
+            window_days = config.LOOKBACK_DAYS
+        signal = self.price_service.get_rsi_signal(ticker, decision_date, window_days=window_days)
+        if signal is None:
+            return None
+        if signal["regime"] == "overbought":
+            return "down"
+        if signal["regime"] == "oversold":
+            return "up"
+        return None
+
+
+class RsiMomentumBaseline:
+    """Predicts continuation from RSI's overbought/oversold extremes -- the
+    opposite reading from RsiContrarianBaseline: overbought predicts
+    continued strength ("up"), oversold predicts continued weakness
+    ("down"). See RsiContrarianBaseline's docstring for why both are tested.
+    """
+
+    def __init__(self, window_days=None, price_service=None):
+        self._window_days_override = window_days
+        self.price_service = price_service or PriceLabelService()
+
+    def predict(self, ticker, decision_date):
+        window_days = self._window_days_override
+        if window_days is None:
+            window_days = config.LOOKBACK_DAYS
+        signal = self.price_service.get_rsi_signal(ticker, decision_date, window_days=window_days)
+        if signal is None:
+            return None
+        if signal["regime"] == "overbought":
+            return "up"
+        if signal["regime"] == "oversold":
+            return "down"
+        return None
+
+
 class BaselineEvaluator:
     """Runs any Baseline strategy (predict(ticker, date) -> label or None) over
     a list of decision dates and reports aggregate hit/miss stats."""

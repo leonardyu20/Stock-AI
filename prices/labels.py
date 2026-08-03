@@ -170,6 +170,126 @@ def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=config.DEADBA
     }
 
 
+def get_price_sma_ratio_signal(ticker, T, window_days=10, deadband=config.DEADBAND, cache_path=PRICE_CACHE_PATH):
+    """Compute a simple-moving-average-ratio signal: the reference session's
+    close relative to its own trailing N-session average.
+
+    Rule: price above its SMA -> "up" (short-term uptrend relative to its own
+    recent history), price below -> "down". Like get_price_momentum_signal,
+    this only uses sessions settled as of T, so it's leakage-safe and
+    suitable as a simple price-based rule (no news, no fitted model).
+    """
+    T_mkt = _to_market_dt(T)
+
+    start_date = (T_mkt - timedelta(days=15 + window_days * 3)).date()
+    end_date = T_mkt.date()
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    frame = frame[[_to_utc_dt(_session_close_dt(d)) <= now for d in frame.index]]
+    if frame.empty:
+        return None
+
+    dates = list(frame.index)
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
+    if ref_idx is None or ref_idx < window_days - 1:
+        return None
+
+    window_closes = [float(frame.iloc[i]["Close"]) for i in range(ref_idx - window_days + 1, ref_idx + 1)]
+    sma = sum(window_closes) / window_days
+    ref_date = dates[ref_idx]
+    ref_close = window_closes[-1]
+    ratio = ref_close / sma - 1.0
+
+    if abs(ratio) < deadband:
+        label = "flat"
+    elif ratio > 0:
+        label = "up"
+    else:
+        label = "down"
+
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "reference_close": ref_close,
+        "window_days": window_days,
+        "sma": sma,
+        "ratio": ratio,
+        "label": label,
+    }
+
+
+def get_price_rsi_signal(ticker, T, window_days=14, overbought=70, oversold=30, cache_path=PRICE_CACHE_PATH):
+    """Compute an RSI (Relative Strength Index) signal over the reference
+    session's trailing window_days daily changes.
+
+    Unlike get_price_momentum_signal/get_price_sma_ratio_signal, this
+    deliberately does NOT resolve to an "up"/"down" label -- RSI's
+    directional meaning is genuinely ambiguous (contrarian "overbought ->
+    pullback" vs. momentum "still trending"), so that interpretation is left
+    to the caller (see pipeline.baselines.RsiContrarianBaseline /
+    RsiMomentumBaseline). Returns "regime": "overbought" (RSI >= overbought),
+    "oversold" (RSI <= oversold), or "neutral" -- using the literature-
+    standard 70/30 bands, not thresholds fit to this data.
+
+    Uses a simple (not Wilder-smoothed) average of gains/losses over the
+    window -- a common simplification, and consistent with this project's
+    preference for simple, interpretable price rules.
+    """
+    T_mkt = _to_market_dt(T)
+
+    start_date = (T_mkt - timedelta(days=15 + window_days * 3)).date()
+    end_date = T_mkt.date()
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    frame = frame[[_to_utc_dt(_session_close_dt(d)) <= now for d in frame.index]]
+    if frame.empty:
+        return None
+
+    dates = list(frame.index)
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
+    if ref_idx is None or ref_idx < window_days:
+        return None  # need window_days changes -> window_days + 1 closes
+
+    closes = [float(frame.iloc[i]["Close"]) for i in range(ref_idx - window_days, ref_idx + 1)]
+    changes = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    gains = [change for change in changes if change > 0]
+    losses = [-change for change in changes if change < 0]
+    avg_gain = sum(gains) / window_days
+    avg_loss = sum(losses) / window_days
+
+    if avg_gain == 0 and avg_loss == 0:
+        rsi = 50.0  # no movement at all over the window -- neutral by definition
+    elif avg_loss == 0:
+        rsi = 100.0
+    else:
+        rs = avg_gain / avg_loss
+        rsi = 100.0 - (100.0 / (1.0 + rs))
+
+    if rsi >= overbought:
+        regime = "overbought"
+    elif rsi <= oversold:
+        regime = "oversold"
+    else:
+        regime = "neutral"
+
+    ref_date = dates[ref_idx]
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "window_days": window_days,
+        "rsi": rsi,
+        "regime": regime,
+    }
+
+
 def get_price_label(ticker, T, horizon_days=1, deadband=config.DEADBAND, cache_path=PRICE_CACHE_PATH):
     """Compute the price-direction label for one (ticker, T).
 
