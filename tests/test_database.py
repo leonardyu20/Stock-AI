@@ -118,5 +118,38 @@ class ArticlesTickersMigrationTests(unittest.TestCase):
             self.assertEqual(rows[0]["id"], "a1")
 
 
+class PriceBarsVolumeMigrationTests(unittest.TestCase):
+    def test_price_bars_migration_adds_nullable_volume_column(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = os.path.join(temp_dir, "legacy.db")
+
+            # Simulate a database created before the volume column existed.
+            legacy_conn = sqlite3.connect(db_path)
+            legacy_conn.execute(
+                """
+                CREATE TABLE price_bars (
+                    ticker TEXT NOT NULL,
+                    date TEXT NOT NULL,
+                    open REAL,
+                    close REAL,
+                    PRIMARY KEY (ticker, date)
+                )
+                """
+            )
+            legacy_conn.execute(
+                "INSERT INTO price_bars VALUES (?, ?, ?, ?)",
+                ("AAPL", "2023-05-01", 100.0, 101.0),
+            )
+            legacy_conn.commit()
+            legacy_conn.close()
+
+            conn = database.connect(db_path)
+            rows = conn.execute("SELECT * FROM price_bars").fetchall()
+
+            self.assertEqual(len(rows), 1)
+            self.assertIsNone(rows[0]["volume"])
+            self.assertEqual(rows[0]["close"], 101.0)
+
+
 if __name__ == "__main__":
     unittest.main()

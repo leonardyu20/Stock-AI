@@ -19,6 +19,7 @@ class PriceCacheAndLabelTests(unittest.TestCase):
                 {
                     "Open": [100.0 + index for index in range(len(dates))],
                     "Close": [100.5 + index for index in range(len(dates))],
+                    "Volume": [1_000_000 + index for index in range(len(dates))],
                 },
                 index=dates,
             )
@@ -26,21 +27,23 @@ class PriceCacheAndLabelTests(unittest.TestCase):
             with patch("prices.cache.yf.download", return_value=frame) as mocked_download:
                 warmed = prices.warm_price_cache("NVDA", "2026-05-01", "2026-06-30", cache_path=cache_path)
 
-            self.assertEqual(list(warmed.columns), ["Open", "Close"])
+            self.assertEqual(list(warmed.columns), ["Open", "Close", "Volume"])
             self.assertEqual(mocked_download.call_count, 1)
             self.assertTrue(os.path.exists(cache_path))
 
             conn = database.connect(cache_path)
             june_second = conn.execute(
-                "SELECT open, close FROM price_bars WHERE ticker = ? AND date = ?", ("NVDA", "2026-06-02")
+                "SELECT open, close, volume FROM price_bars WHERE ticker = ? AND date = ?", ("NVDA", "2026-06-02")
             ).fetchone()
             june_third = conn.execute(
-                "SELECT open, close FROM price_bars WHERE ticker = ? AND date = ?", ("NVDA", "2026-06-03")
+                "SELECT open, close, volume FROM price_bars WHERE ticker = ? AND date = ?", ("NVDA", "2026-06-03")
             ).fetchone()
             self.assertEqual(june_second["open"], 122.0)
             self.assertEqual(june_second["close"], 122.5)
+            self.assertEqual(june_second["volume"], 1_000_022)
             self.assertEqual(june_third["open"], 123.0)
             self.assertEqual(june_third["close"], 123.5)
+            self.assertEqual(june_third["volume"], 1_000_023)
 
             with patch("prices.cache.yf.download", side_effect=AssertionError("yfinance should not be called again")):
                 label = prices.get_price_label("NVDA", "2026-06-02", horizon_days=1, cache_path=cache_path)

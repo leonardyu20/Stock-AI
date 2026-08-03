@@ -10,7 +10,14 @@ price-only rule families plus a small 3-feature ML combo, all on AAPL,
 (Section 7). The main quant-model deliverable — a broader feature library,
 pooled across all seven tickers, over ~13.5 years of history, tested
 against multiple prediction targets — has an approved plan (Section 8) but
-is **not yet implemented**.
+is **not yet implemented**. Section 8 also now includes two additional,
+parallel tracks: a **long-horizon** track testing signals (momentum,
+mean-reversion, others) at horizons matched to their own documented
+economic mechanism, and a **swing** track (5-20 trading days) testing
+whether a longer window reduces noise in both the price signals and
+(if ever revisited) phase 1's news-sentiment aggregation — since the
+next-day-only results above may reflect a horizon mismatch or noise floor
+rather than an absence of any real effect.
 
 **Phase naming.** The project's overall phase 2 has three parts: **2a** —
 build and validate a quant-only (price-based) model (this document); **2b**
@@ -29,12 +36,32 @@ own, separate sealed block sized for its much longer date range (Section 4).
 ## 1. Goal
 
 Test whether standard price-only signals predict the Big Seven's
-next-session direction, using the same walk-forward discipline and
-baseline bar as phase 1, before attempting to combine with news (2b) or
-paper trade (2c). A first pass (Section 7) tested four simple rule families
-on AAPL alone as a preliminary check; the main deliverable (Section 8) is a
-broader model pooled across all seven tickers with a much larger
+direction, using the same walk-forward discipline and baseline bar as phase
+1, before attempting to combine with news (2b) or paper trade (2c). A first
+pass (Section 7) tested four simple rule families on AAPL alone, at
+next-day only, as a preliminary check; the main deliverable (Section 8) is
+a broader model pooled across all seven tickers with a much larger
 historical dataset.
+
+A signal's horizon should match the economic mechanism it's testing, not
+be fixed at next-day by default — momentum's own documented effect
+(Jegadeesh & Titman) plays out over 3-12 months, not overnight, and
+mean-reversion has its own, similarly longer-horizon literature. Section
+8's plan therefore includes a long-horizon track testing signals at
+literature-grounded horizons, alongside (not instead of) the next-day
+pooled model.
+
+Separately, a **swing** horizon (5-20 trading days) is worth testing on its
+own, distinct rationale from the long-horizon track: single-day news
+aggregation and single-day price moves are both noisy (a handful of
+articles, one idiosyncratic price move), and a longer window may denoise
+both the signal and the label, independent of any slow-diffusion mechanism.
+This was partly motivated by an early, informal 7-day/7-day result from
+this project's *original ad hoc, non-walk-forward* lookback/horizon sweep
+(`phase_1_summary.md` Section 3) — not strong evidence on its own (that
+sweep is exactly the kind of ungoverned, multiple-comparisons-prone search
+this project later moved away from), but a reasonable prompt to test the
+noise-reduction hypothesis properly.
 
 ---
 
@@ -85,8 +112,10 @@ Key decisions carried over or newly made:
 
 | Decision | Value | Notes |
 |---|---|---|
-| Horizon | **Locked: 1 trading session** (same as phase 1) | Reuses `config.PREDICTION_HORIZON_DAYS`; no new decision needed. |
-| Deadband | **Locked: 0.5%** (`config.DEADBAND`, phase 1) | Reused as-is for raw-direction labels throughout. |
+| Horizon (pooled next-day model) | **Locked: 1 trading session** (same as phase 1) | Reuses `config.PREDICTION_HORIZON_DAYS`; no new decision needed. Applies to Sections 7's preliminary check and Section 8's steps 1-8 (the pooled model). |
+| Horizon (long-horizon track, planned) | **Momentum**: lookback and forward horizon both ∈ {63, 126, 252} trading days (≈3/6/12 months, per Jegadeesh & Titman). **Mean-reversion**: horizon set to match its own longer-horizon literature (e.g., De Bondt & Thaler-style multi-month/multi-year reversal), not yet finalized to a specific grid. | New, parallel track (Section 8) — decided from the literature before running anything, not fit to this data; not a replacement for the next-day horizon above. |
+| Horizon (swing track, planned) | Lookback and forward horizon both ∈ {5, 10, 20} trading days | New, parallel track (Section 8) — motivated by noise reduction (both news aggregation and price labels), not a documented long-horizon mechanism; distinct rationale from the long-horizon track above. |
+| Deadband | **Locked: 0.5%** (`config.DEADBAND`, phase 1) | Reused as-is for raw-direction labels throughout; the long-horizon and swing tracks will each need their own deadband, recalibrated for that horizon's natural return scale (same reasoning as `RELATIVE_RETURN_DEADBAND`'s recalibration in phase 1). |
 | Momentum lookback grid (tested) | {1, 3, 5, 10, 20} trading days | Walk-forward tested (Section 7); best worst-case fold at lookback=10. |
 | SMA-ratio window grid (tested) | {5, 10, 20, 50} trading days | Walk-forward tested (Section 7); best worst-case fold at window=50. |
 | RSI window grid + bands (tested) | window ∈ {7, 14, 21}; 70/30 overbought/oversold | Literature-standard bands, not fit to data; both contrarian and momentum interpretations tested. |
@@ -119,6 +148,20 @@ Planned as a new constant (e.g. `PHASE2_DATE_BLOCKS`), not by overwriting
 `config.DATE_BLOCKS` — phase 1 still needs its own blocks for
 reproducibility.
 
+**Long-horizon track wrinkle**: a forward return measured over 60+ trading
+days, sampled once per trading day, overlaps heavily with its neighbors
+(consecutive rows share almost their entire window) — this breaks the
+walk-forward folds' implicit independence assumption in a way the next-day
+track doesn't have. Planned handling: sample non-overlapping (or
+explicitly spaced) decision dates within each fold for this track, rather
+than reusing every trading day as its own row.
+
+**Swing track wrinkle**: the same overlap issue applies at a smaller
+scale (5-20 trading days instead of 60+) — still worth spacing decision
+dates within each fold rather than assuming every trading day is an
+independent sample, just a milder version of the long-horizon track's
+adjustment.
+
 ---
 
 ## 5. Success bar
@@ -147,6 +190,12 @@ folds, not just on average.
 Section 7's preliminary check did not clear this bar for any of the four
 rule families or their ML combination. That result is reported as-is, not
 chased by further tuning against the same validation data.
+
+**Long-horizon and swing tracks**: each needs its own baselines, recomputed
+at its own horizon — "always predict up" over 6-12 months (or even over
+1-4 weeks) is a different bar than over 1 day, so results across all three
+tracks are not directly comparable without each having its own matched
+baseline.
 
 ---
 
@@ -280,6 +329,110 @@ sentiment for all 7 tickers, and any 2c/Alpaca work. Noted only for forward
 compatibility: 2b should eventually consume a signal + confidence score
 that a separate trading rule acts on, which is why step 4's targets
 include continuous-return variants, not just direction.
+
+### New, parallel track: long-horizon signal hypotheses
+
+Steps 1-8 above test whether these signals predict *next-day* direction.
+But momentum's actual documented effect (Jegadeesh & Titman) plays out over
+3-12 months, and mean-reversion has its own, separate longer-horizon
+literature (e.g., De Bondt & Thaler's multi-year reversal) — testing both
+only at next-day risks testing the wrong timescale for the mechanism, not
+testing whether the mechanism is real. This track re-tests signals at a
+horizon matched to each one's own documented mechanism, decided from the
+literature before running anything, not fit to this data. It proceeds
+independently of, not instead of, steps 1-8.
+
+- **Momentum, long-horizon**: lookback and forward-return horizon both set
+  to a small, literature-grounded grid (e.g., 63/126/252 trading days ≈
+  3/6/12 months), replacing the 1-20-day-lookback/1-day-horizon framing
+  already tested (Section 7) for this specific hypothesis.
+- **Mean-reversion, long-horizon**: a stock/pool that has significantly
+  under- or out-performed over a long lookback is hypothesized to partially
+  reverse over a similarly long subsequent horizon — a distinct mechanism
+  from RSI's already-tested short-horizon contrarian reading, not a
+  re-statement of it.
+- **Other long-horizon signals**: this list isn't closed. Other
+  horizon-matched hypotheses (e.g., longer-term relative-strength effects,
+  low-volatility anomaly) should be considered as they come up, using the
+  same hypothesis-first discipline (Section 1) rather than being
+  data-mined in afterward.
+
+Methodological differences from steps 1-8, per Sections 4 and 5: folds need
+non-overlapping/spaced sampling rather than one row per trading day, and
+each horizon needs its own baseline and deadband, not the next-day ones
+reused.
+
+### New, parallel track: swing-horizon signals
+
+A third, distinct track — lookback and forward horizon both ∈ {5, 10, 20}
+trading days, decided in advance, not fit to results. Different rationale
+from the long-horizon track above: this isn't testing a specific
+documented long-horizon mechanism, it's testing whether next-day framing
+was simply too noisy to extract a real signal from — a handful of articles
+on a single day, or one idiosyncratic single-day price move, may swamp
+whatever real signal exists, in a way that washes out at a several-day
+window.
+
+Partial motivation: an early, informal 7-day-lookback/7-day-horizon result
+from this project's *original ad hoc, non-walk-forward* sweep
+(`phase_1_summary.md` Section 3's lookback note) looked best at the time.
+That result is **not** being treated as evidence here — it came from
+exactly the kind of ungoverned, multiple-comparisons-prone search this
+project moved away from (Section 7 there replaced it with a walk-forward,
+delta-ranked grid, though that re-run only tested horizon up to 3 days,
+never properly re-validating 7). It's a reasonable prompt to test the
+noise-reduction hypothesis properly, not a result to lean on.
+
+Applies to the quant signals in this document, and — if phase 1's
+sentiment work is ever revisited — potentially to news-sentiment
+aggregation too, since the noise argument applies there at least as much
+as to price. Same methodological wrinkle as the long-horizon track
+(Sections 4-5), just milder: spaced/non-overlapping fold sampling and a
+horizon-matched baseline/deadband.
+
+**Candidate signals for this track**, grounded in data already on hand
+unless noted:
+
+*Buildable now, no new data needed:*
+- **Swing momentum** — same mechanism as the next-day track, re-parameterized
+  at 5-20 day lookback/horizon; direct reuse of `MomentumBaseline`/
+  `get_price_momentum_signal`.
+- **Short-term reversal** — a distinct, separately-documented academic
+  anomaly (Jegadeesh 1990, Lehmann 1990) from both RSI's day-scale
+  contrarian reading and the long-horizon track's multi-year reversal;
+  bets against a stock's own recent swing-window return rather than with it.
+- **Moving-average crossover** (e.g. 10d vs. 20d, or 20d vs. 50d) — the
+  classic swing-trading system; a two-line extension of the already-built
+  `SmaRatioBaseline`.
+- **MACD** — standard 12/26/9-day EMA parameterization is inherently
+  swing-scale, not next-day or long-horizon.
+- **Volatility squeeze/breakout** — a contraction in realized volatility or
+  Bollinger-band width often precedes an expansion move over the following
+  days-to-weeks.
+- **Volume-confirmed breakout** — price clearing a recent N-day high/low,
+  confirmed by above-average volume (now buildable since `volume` was
+  added to `price_bars`).
+- **Cross-sectional relative-strength rotation** — ranks the Big Seven by
+  trailing swing-window momentum, rotating into the top-ranked name(s);
+  turns the already-planned `relative_momentum_10d` feature into an actual
+  tradeable rule.
+- **Swing-window sentiment** — re-aggregates FinBERT sentiment over 5-20
+  days instead of phase 1's locked 2-day window, predicting the matching
+  swing-horizon return; a direct re-parameterization of phase 1's
+  `SentimentAggregator`/`FinBertScorer`, and the most direct test of this
+  track's own noise-reduction hypothesis.
+
+*Needs one modest new data source:*
+- **Post-earnings-announcement drift (PEAD)** — its documented drift plays
+  out over weeks, a better match for this track than for next-day or the
+  long-horizon track; needs earnings date/surprise data (yfinance exposes
+  this cheaply, not yet wired into this pipeline).
+
+**Signals to watch first**: swing momentum, short-term reversal,
+moving-average crossover, and swing-window sentiment — prioritized because
+three are direct re-parameterizations of infrastructure already built and
+tested, and swing-window sentiment most directly answers the question this
+track exists to answer.
 
 ---
 
