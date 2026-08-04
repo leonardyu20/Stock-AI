@@ -1,4 +1,5 @@
 import os
+import statistics
 import tempfile
 import unittest
 from datetime import datetime
@@ -166,6 +167,72 @@ class PriceCacheAndLabelTests(unittest.TestCase):
 
         with patch("prices.labels._download_daily", return_value=frame):
             signal = prices.get_price_rsi_signal("NVDA", "2026-06-03", window_days=4)
+
+        self.assertIsNone(signal)
+
+    def test_volatility_signal_computes_population_stdev_of_daily_returns(self):
+        closes = [100.0, 105.0, 100.0, 105.0, 100.0]
+        frame = self._rsi_frame(closes)  # window_days=4 -> 4 daily returns
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_volatility_signal("NVDA", "2026-06-05", window_days=4)
+
+        daily_returns = [closes[i] / closes[i - 1] - 1.0 for i in range(1, len(closes))]
+        self.assertAlmostEqual(signal["volatility"], statistics.pstdev(daily_returns))
+        self.assertEqual(signal["window_days"], 4)
+
+    def test_volatility_signal_none_when_insufficient_history(self):
+        frame = self._rsi_frame([100.0, 101.0, 102.0])  # only 2 changes, window_days=4 needs 5 closes
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_volatility_signal("NVDA", "2026-06-03", window_days=4)
+
+        self.assertIsNone(signal)
+
+    def test_volume_ratio_signal_computes_ratio_to_trailing_average(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0, 102.0, 103.0, 104.0],
+                "Close": [100.5, 101.5, 102.5, 103.5, 104.5],
+                "Volume": [1000, 1100, 1200, 1300, 1400],
+            },
+            index=pd.Index([datetime(2026, 6, day).date() for day in range(1, 6)]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_volume_ratio_signal("NVDA", "2026-06-05", window_days=4)
+
+        self.assertEqual(signal["average_volume"], 1250.0)
+        self.assertEqual(signal["reference_volume"], 1400.0)
+        self.assertAlmostEqual(signal["ratio"], 1400.0 / 1250.0 - 1.0)
+
+    def test_volume_ratio_signal_none_when_window_has_legacy_null_volume(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0, 102.0, 103.0],
+                "Close": [100.5, 101.5, 102.5, 103.5],
+                "Volume": [1000, None, 1200, 1300],
+            },
+            index=pd.Index([datetime(2026, 6, day).date() for day in range(1, 5)]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_volume_ratio_signal("NVDA", "2026-06-04", window_days=4)
+
+        self.assertIsNone(signal)
+
+    def test_volume_ratio_signal_none_when_insufficient_history(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0],
+                "Close": [100.5, 101.5],
+                "Volume": [1000, 1100],
+            },
+            index=pd.Index([datetime(2026, 6, day).date() for day in range(1, 3)]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_volume_ratio_signal("NVDA", "2026-06-02", window_days=4)
 
         self.assertIsNone(signal)
 

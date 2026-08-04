@@ -28,8 +28,15 @@ scope for this document.
 This document is the phase-2a companion to `phase_1_summary.md` — same
 project, same non-negotiable guardrails (Section 9 here mirrors phase 1's
 Section 9 unchanged). Phase 1's own sealed test block (2024-09-01 –
-2024-12-31) was **not** touched by any work described below; 2a defines its
-own, separate sealed block sized for its much longer date range (Section 4).
+2024-12-31) was not touched by phase 1's own sentiment work, but that
+block's original reservation — held open in case a later phase wanted a
+pristine check against it (`phase_1_summary.md` Section 8, step 12) — is
+now explicitly released, not preserved: 2a's validation range
+(2022-01-01 – 2024-12-31, Section 4) fully contains it by construction, a
+known and accepted consequence of 2a's own much longer date-block split,
+not an oversight. That block is no longer available as a pristine check
+for any future phase, including 2b. 2a defines its own, separate sealed
+block sized for its much longer date range (Section 4).
 
 ---
 
@@ -62,6 +69,15 @@ this project's *original ad hoc, non-walk-forward* lookback/horizon sweep
 sweep is exactly the kind of ungoverned, multiple-comparisons-prone search
 this project later moved away from), but a reasonable prompt to test the
 noise-reduction hypothesis properly.
+
+The next-day track itself also has a refinement worth trying before
+concluding this granularity has nothing left to offer: decomposing next-day
+return into its overnight (prior close → today's open) and intraday
+(today's open → today's close) components, rather than only the combined
+close-to-close return tested so far. True intraday day-trading (multiple
+trades within a session) isn't executable with this pipeline's data at all
+— only daily bars are cached — but this decomposition is, using the `Open`
+column already available.
 
 ---
 
@@ -123,8 +139,9 @@ Key decisions carried over or newly made:
 | Ticker scope (planned) | Big Seven, pooled (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA) | Section 8. |
 | Historical range (tested) | 2023-01-01 – 2024-08-31 (phase 1's train+validation blocks) | Section 7. |
 | Historical range (planned) | 2012-05-18 – most recent session | Section 8; common start date across all 7 tickers is bounded by META's 2012-05-18 IPO (verified via a read-only yfinance check). |
-| Feature set (planned) | 12 features: multi-window momentum/SMA-ratio, RSI, realized volatility, volume ratio, cross-sectional relative momentum | Section 8, step 3; needs a `volume` column added to `price_bars` (additive migration, not yet done). |
+| Feature set (planned, next-day track only) | 16 features: momentum {1,3,5,10,20}d and SMA-ratio {5,10,20,50}d and RSI {7,14,21}d at their **full Section-7-tested grids** (not a trimmed subset); realized volatility (10d/20d) and volume-ratio (20d) flagged explicitly as unvalidated/exploratory; cross-sectional relative momentum (10d) | Section 8, step 3; needs a `volume` column added to `price_bars` (additive migration, not yet done). Scoped to next-day only — swing/long-horizon need their own windows, re-derived against their own horizon (Section 8, step 3b). |
 | Prediction targets (planned) | raw direction, raw continuous return, peer-relative direction/return | Section 8, step 4. |
+| Return decomposition (next-day track refinement, planned) | Overnight (prior close → today's open) and intraday (today's open → today's close) return components, in addition to the combined close-to-close return above | Section 8's refinement note; computable now from cached `Open`/`Close`, no new data needed. |
 
 ---
 
@@ -154,13 +171,21 @@ days, sampled once per trading day, overlaps heavily with its neighbors
 walk-forward folds' implicit independence assumption in a way the next-day
 track doesn't have. Planned handling: sample non-overlapping (or
 explicitly spaced) decision dates within each fold for this track, rather
-than reusing every trading day as its own row.
+than reusing every trading day as its own row. **Distinct from, and in
+addition to**, the cross-fold embargo correction in Section 9's guardrail
+1: this paragraph is about samples *within* one fold overlapping each
+other; guardrail 1 is about a training sample's label spilling *across*
+a fold boundary. Both apply here, and guardrail 1 specifically notes this
+track's embargo can exceed a fold's own size, meaning fold count/sizing
+for this track needs to be designed jointly with both constraints, not
+decided independently and patched afterward.
 
-**Swing track wrinkle**: the same overlap issue applies at a smaller
-scale (5-20 trading days instead of 60+) — still worth spacing decision
-dates within each fold rather than assuming every trading day is an
-independent sample, just a milder version of the long-horizon track's
-adjustment.
+**Swing track wrinkle**: the same within-fold overlap issue applies at a
+smaller scale (5-20 trading days instead of 60+) — still worth spacing
+decision dates within each fold rather than assuming every trading day is
+an independent sample, just a milder version of the long-horizon track's
+adjustment. The cross-fold embargo correction (Section 9, guardrail 1)
+applies here too, at a scale manageable within existing fold sizes.
 
 ---
 
@@ -183,9 +208,15 @@ average — "prefer stable-but-mediocre over spectacular-but-fragile" (phase
 dramatically higher is a signal to check for a leakage bug, not a cause for
 celebration.
 
-**Regression targets** (new for 2a): a stable positive information
-coefficient (correlation between predicted and realized return) across
-folds, not just on average.
+**Regression targets** (new for 2a): a numeric bar, decided now rather than
+left qualitative — mirroring the classification bar's ~52-56% realistic
+ceiling with an information-coefficient (IC) analog. Minimum fold IC must
+be **positive in every fold** (same worst-case-fold-first discipline as
+classification), with a realistic expectation of **IC ≈ 0.02-0.05** per
+fold — consistent with typical usable-signal ranges in systematic equity
+research (Grinold & Kahn). An IC above **~0.10** is a leakage red flag, not
+a stronger result, exactly like the classification target's "dramatically
+higher accuracy" caveat above.
 
 Section 7's preliminary check did not clear this bar for any of the four
 rule families or their ML combination. That result is reported as-is, not
@@ -296,24 +327,67 @@ results can't be second-guessed once they start coming in.
 2. **Warm the price cache for all seven Big-Seven tickers**, 2012-05-18
    through the most recent session (verified common start date — META's
    IPO is the binding constraint).
-3. **Build `pipeline/quant_features.py`'s `QuantFeatureBuilder`** — a
-   12-feature library (multi-window momentum: 1d/5d/10d/20d; multi-window
-   SMA-ratio: 10d/20d/50d; RSI-14d; realized volatility: 10d/20d;
-   volume-ratio-20d; plus a cross-sectional `relative_momentum_10d`,
-   computed in a second pooling pass across all seven tickers on the same
-   date) — kept separate from Section 7's `TechnicalFeatureBuilder` rather
-   than mutating it.
+3. **Build `pipeline/quant_features.py`'s `QuantFeatureBuilder`** —
+   scoped specifically to the **next-day track** (lookback windows below
+   are only valid because they were walk-forward tested against the 1-day
+   horizon in Section 7 — not a generic builder to be reused as-is for the
+   swing/long-horizon tracks, which each need their own windows re-derived
+   against their own horizon; see the new step 3b below and each track's
+   section). A 16-feature library:
+   - Momentum at the **full tested grid** {1, 3, 5, 10, 20} trading days
+     (previously trimmed to 1/5/10/20 with no stated reason — corrected to
+     use every value Section 7 actually validated, not an arbitrary subset).
+   - SMA-ratio at the **full tested grid** {5, 10, 20, 50} trading days
+     (previously trimmed to 10/20/50 — same correction).
+   - RSI at the **full tested grid** {7, 14, 21} trading days (previously
+     only 14d, inconsistent with momentum/SMA-ratio getting multiple
+     windows for no stated reason — corrected to match).
+   - Realized volatility (10d/20d) and volume-ratio (20d) — **explicitly
+     exploratory/unvalidated**: neither was ever walk-forward tested in
+     this project; their windows are round-number conventions, not
+     evidence. Flagged as such in the code's docstring, not presented as
+     if they were as well-grounded as the three above.
+   - A cross-sectional `relative_momentum_10d`, reusing momentum's own
+     10-day computation, in a second pooling pass across all seven tickers
+     on the same date. Per-date pooling, never global (guardrail 14).
+   - Kept separate from Section 7's `TechnicalFeatureBuilder` rather than
+     mutating it.
+   Per guardrail 4 (Section 9), this full candidate bank is fed to
+   regularized models (L1 logistic regression / XGBoost) for selection —
+   not manually tested feature-by-feature against baseline.
+3b. **Before the swing and long-horizon tracks get their own feature
+   builders, each needs its own Section-7-equivalent walk-forward
+   validation pass** — running `SignalSearch` (or its purge/embargo-capable
+   successor, guardrail 1) against that track's own horizon, for whichever
+   of that track's candidate signals don't already have a validated window.
+   Currently: the long-horizon track's momentum/mean-reversion hypothesis
+   already has this (its own 63/126/252-day grid, tested at that horizon by
+   construction); nothing else in either track does yet — 52-week high/low,
+   the 200-day trend filter, low-vol, and long-horizon rotation in the
+   long-horizon track, and all eight of the swing track's candidates, are
+   currently proposed windows, not validated ones. This is real,
+   not-yet-done work, separate from and prior to building either track's
+   feature builder — not something to skip by borrowing next-day's grids.
 4. **Build `pipeline/quant_dataset.py`** — produces all three prediction
    targets (raw direction, raw continuous return, peer-relative
    direction/return) per (ticker, date), pooled across all seven tickers,
-   tagged by the new `PHASE2_DATE_BLOCKS` (Section 4).
+   tagged by the new `PHASE2_DATE_BLOCKS` (Section 4). Also computes the
+   overnight/intraday return decomposition (see refinement below) as
+   additional target variants, reusing the same `Open`/`Close` columns.
 5. **Build `pipeline/quant_model_search.py`'s `QuantModelSearch`** —
    expanding-window walk-forward folds within the validation block (train
    on everything up to the fold, evaluate, roll forward — not one fixed
    split), classification metrics via the existing
    `BaselineEvaluator`/`PredictionEvaluator`, plus new regression metrics
-   (RMSE, information coefficient) for the continuous targets. Same
-   worst-case-fold-first ranking as `GridSearchRunner`/`SignalSearch`.
+   (RMSE, information coefficient per the Section 5 bar) for the continuous
+   targets. Same worst-case-fold-first ranking as
+   `GridSearchRunner`/`SignalSearch`. **Pooled evaluation must report
+   distinct-date count alongside raw pooled row count** — phase 1's
+   multi-stock session found same-date labels agree ~72% of the time across
+   tickers (shared market beta), so a pooled fold's *effective* sample size
+   is closer to its distinct-date count than its raw row count (7 tickers ×
+   1 date ≠ 7 independent samples). Same reporting convention
+   `train_classifiers.py` already uses for phase 1's pooled runs.
 6. **Build `scripts/train_quant_model.py`** — CLI entrypoint: warms cache,
    builds the pooled dataset, runs the walk-forward harness for all 3
    targets, writes results to `data/results/`.
@@ -330,6 +404,48 @@ compatibility: 2b should eventually consume a signal + confidence score
 that a separate trading rule acts on, which is why step 4's targets
 include continuous-return variants, not just direction.
 
+### Refinement to the next-day track: overnight/intraday return decomposition
+
+"Day-to-day" trading in the strict sense (intraday, multiple trades within
+a session) isn't executable with this pipeline's data at all — only daily
+Open/Close/Volume bars are cached, no intraday/tick data. What *is*
+executable at this granularity, and hasn't been tried in three rounds of
+next-day testing (sentiment, quant rules, quant+sentiment combo), is
+splitting the next-day return into its two components using the `Open`
+column already in `price_bars`:
+
+- **Overnight return** (prior session's close → today's open).
+- **Intraday return** (today's open → today's close).
+
+Motivated by market-microstructure literature documenting that overnight
+and intraday returns have different statistical properties, and by a
+specific, testable hypothesis: retail/news-driven sentiment is thought to
+concentrate in the overnight reaction (investors reading news and placing
+orders before the open) rather than during the session, when institutional/
+informed trading dominates. That makes the overnight component — not the
+combined close-to-close return already tested — the better-targeted label
+for re-testing sentiment against, if phase 1's sentiment work is ever
+revisited (same "if revisited" caveat as the long-horizon and swing
+tracks' sentiment notes).
+
+No new data needed; both components are already computable from cached
+`Open`/`Close`. One caveat carried over from the other tracks: overnight
+and intraday returns likely each need their own "always predict up"
+baseline, since overnight returns are documented to account for a
+disproportionate share of long-run market gains — the overnight baseline
+could be a different (possibly stronger) bar than the combined next-day
+one, not assumed to match it.
+
+**Decision-time must stay fixed at T (prior session's close) for *both*
+sub-labels — this needs to be explicit, not assumed.** Both the overnight
+and intraday components are predicted from the same information available
+at T; neither uses anything from the target day itself. In particular,
+the intraday-return target must never use that day's own realized open as
+an input feature — doing so would silently shift decision time forward to
+that day's open, which is a different (not wrong, but not what's
+described here) prediction task with a different execution point, easy to
+blur into by accident if this isn't stated up front.
+
 ### New, parallel track: long-horizon signal hypotheses
 
 Steps 1-8 above test whether these signals predict *next-day* direction.
@@ -342,6 +458,16 @@ horizon matched to each one's own documented mechanism, decided from the
 literature before running anything, not fit to this data. It proceeds
 independently of, not instead of, steps 1-8.
 
+**Before any signal below except momentum/mean-reversion gets a feature
+builder, it needs its own Section-7-equivalent walk-forward validation
+pass against this track's own horizon** (Section 8, step 3b) — none of
+the windows below except momentum/mean-reversion's are validated yet, only
+proposed.
+
+**Candidate signals for this track**, grounded in data already on hand
+unless noted:
+
+*Buildable now, no new data needed:*
 - **Momentum, long-horizon**: lookback and forward-return horizon both set
   to a small, literature-grounded grid (e.g., 63/126/252 trading days ≈
   3/6/12 months), replacing the 1-20-day-lookback/1-day-horizon framing
@@ -351,16 +477,78 @@ independently of, not instead of, steps 1-8.
   reverse over a similarly long subsequent horizon — a distinct mechanism
   from RSI's already-tested short-horizon contrarian reading, not a
   re-statement of it.
-- **Other long-horizon signals**: this list isn't closed. Other
-  horizon-matched hypotheses (e.g., longer-term relative-strength effects,
-  low-volatility anomaly) should be considered as they come up, using the
-  same hypothesis-first discipline (Section 1) rather than being
-  data-mined in afterward.
+- **52-week high/low proximity** — a distinct, well-documented anomaly
+  (George & Hwang, 2004): stocks trading near their 52-week high tend to
+  keep outperforming, driven by anchoring bias rather than the
+  slow-diffusion mechanism behind classic momentum. Buildable from a
+  trailing 252-day max/min on existing closes.
+- **200-day moving-average trend filter** — a well-known long-term
+  systematic rule (hold above the 200-day average, step aside below); a
+  long-horizon extension of the already-built `SmaRatioBaseline` at a
+  window that actually matches "long-term."
+- **Low-volatility anomaly** — lower-realized-volatility stocks have
+  historically shown better risk-adjusted (sometimes raw) returns (Ang et
+  al. 2006; Frazzini & Pedersen). Uses the already-planned volatility
+  features, applied as a long-window cross-sectional filter/rank rather
+  than a short-term regime signal.
+- **Long-horizon relative-strength rotation** — ranks the Big Seven by
+  6-12 month momentum, rotating into the top-ranked name(s); the same
+  cross-sectional idea as the swing track's rotation signal, at this
+  track's horizon instead. Per-date pooling, never global (guardrail 14).
+- **Risk-parity / periodic rebalancing** — not predictive; rebalancing
+  toward equal risk contribution (rather than equal dollar), typically
+  monthly/quarterly. Worth keeping as a complementary layer regardless of
+  whether any directional signal above shows an edge.
+
+*Needs a new data source:*
+- **Value/quality/fundamental investing** (P/E, P/B, ROE, dividend yield)
+  — the classic long-term-investor style strategies; needs fundamental
+  data not in this pipeline at all (yfinance exposes some of this cheaply,
+  but it's a separate data source from anything used so far).
+- **Dividend-based strategies** — this pipeline's `auto_adjust=True`
+  already folds dividends into adjusted close, but doesn't track raw
+  dividend amounts separately, which dividend-capture-style strategies
+  would need.
+
+**Signals to watch first**: long-horizon momentum, 52-week high/low
+proximity, and the 200-day moving-average trend filter — prioritized as
+well-documented, fully buildable now, and (for the latter two) not
+dependent on the small-universe cross-sectional weakness that affects the
+low-volatility and relative-strength rotation candidates (only 7,
+correlated, mega-cap tickers — those two really want a broad universe of
+hundreds of names for statistical power, per the original strategy survey's
+same caveat on factor investing).
+
+**Buy-and-hold, as an explicit return-based baseline.** Distinct from the
+hit-rate baselines above (random/always-up/momentum) in kind, not just
+value: buy-and-hold makes no prediction at all, so it needs no
+walk-forward validation or parameters — it's the passive benchmark every
+signal above has to justify beating. Worth measuring separately by **total/
+compounded return over the period**, not classification accuracy, since the
+two can diverge at long horizons: a strategy can have a higher directional
+hit-rate than "always predict up" yet still underperform buy-and-hold's
+actual return once trading costs and the risk of being out of the market
+on a handful of the period's largest up-days are accounted for. This is
+also a more honest bridge to eventual paper trading (2c), where P&L, not
+directional accuracy, is what actually matters.
 
 Methodological differences from steps 1-8, per Sections 4 and 5: folds need
 non-overlapping/spaced sampling rather than one row per trading day, and
 each horizon needs its own baseline and deadband, not the next-day ones
 reused.
+
+**News sentiment does not apply to this track.** Two independent reasons,
+not just one: (1) Polygon's tier used in phase 1 only reaches ~5 years of
+history, which is both too short to cover this track's full price range and
+too short to produce a meaningful number of independent non-overlapping
+3-12-month samples even on its own. (2) More fundamentally, news-driven
+sentiment is a short-lived signal by mechanism — its information content
+decays within days to a few weeks at most, well inside even the swing
+track's horizon, let alone this one. Pairing it with a 3-12 month horizon
+isn't just data-constrained, it's a mechanism mismatch in the same sense
+Section 1 already flags for testing momentum at next-day — the opposite
+direction of mismatch. If phase 1's sentiment work is ever revisited, this
+track is not where it belongs.
 
 ### New, parallel track: swing-horizon signals
 
@@ -390,6 +578,12 @@ as to price. Same methodological wrinkle as the long-horizon track
 (Sections 4-5), just milder: spaced/non-overlapping fold sampling and a
 horizon-matched baseline/deadband.
 
+**None of this track's candidate signals have a validated window yet** —
+every one below needs its own Section-7-equivalent walk-forward pass
+against the swing horizon before it gets a feature builder (Section 8,
+step 3b). Unlike the long-horizon track, nothing here has this done
+already.
+
 **Candidate signals for this track**, grounded in data already on hand
 unless noted:
 
@@ -415,18 +609,38 @@ unless noted:
 - **Cross-sectional relative-strength rotation** — ranks the Big Seven by
   trailing swing-window momentum, rotating into the top-ranked name(s);
   turns the already-planned `relative_momentum_10d` feature into an actual
-  tradeable rule.
+  tradeable rule. Per-date pooling, never global (guardrail 14).
 - **Swing-window sentiment** — re-aggregates FinBERT sentiment over 5-20
   days instead of phase 1's locked 2-day window, predicting the matching
   swing-horizon return; a direct re-parameterization of phase 1's
   `SentimentAggregator`/`FinBertScorer`, and the most direct test of this
-  track's own noise-reduction hypothesis.
+  track's own noise-reduction hypothesis. **Requires one code change before
+  it can produce a meaningful result**: `SentimentAggregator`'s
+  `recency_weighted_sentiment` uses a fixed `RECENCY_HALF_LIFE_HOURS = 24.0`
+  constant, calibrated for phase 1's 2-day window. At a 20-day window that
+  half-life crushes anything older than a day or two to near-zero weight,
+  so the feature would functionally collapse to "just today's articles"
+  regardless of window length, silently defeating the point of aggregating
+  a longer window. `aggregate()` needs to accept a half-life parameter
+  (scaled to the lookback, e.g. half-life ≈ lookback/2) instead of reading
+  the fixed constant. Not a leakage bug — the feature would just be
+  quietly uninformative — but it would invalidate this signal's results if
+  built without the fix.
 
-*Needs one modest new data source:*
-- **Post-earnings-announcement drift (PEAD)** — its documented drift plays
-  out over weeks, a better match for this track than for next-day or the
-  long-horizon track; needs earnings date/surprise data (yfinance exposes
-  this cheaply, not yet wired into this pipeline).
+**Rejected: post-earnings-announcement drift (PEAD).** Considered and
+deliberately dropped, not silently omitted. Its documented weeks-long
+drift would have been a good horizon match for this track, but two
+problems together weren't worth it: (1) earnings estimates/surprises are
+a classic point-in-time data trap — providers frequently revise or
+backfill consensus estimates after the fact, and confirming yfinance's
+earnings data is genuinely as-reported (not restated) would need real
+due-diligence work before it could be trusted, analogous to phase 1's
+Step 0 timestamp-immutability check for Polygon; (2) even setting that
+aside, PEAD's expected edge on large, heavily-covered mega-cap names
+(the same market-efficiency argument raised earlier for why pairs trading
+was dropped) is modest. The leakage-risk cost and the expected-return
+benefit didn't clear together — revisit only if a verified point-in-time
+earnings data source becomes available for another reason.
 
 **Signals to watch first**: swing momentum, short-term reversal,
 moving-average crossover, and swing-window sentiment — prioritized because
@@ -438,7 +652,7 @@ track exists to answer.
 
 ## 9. Non-negotiable guardrails (apply at every step above)
 
-Same as phase 1's Section 9, unchanged:
+**Carried over from phase 1's Section 9, unchanged:**
 - **No look-ahead leakage**, ever: a signal must only use sessions settled
   as of T; a price label must come from strictly after T.
 - **Never tune anything using the sealed test block.** It gets touched
@@ -451,3 +665,102 @@ Same as phase 1's Section 9, unchanged:
   leakage), not a discovery to report.**
 - **This project produces research findings, not investment advice or a
   trading signal**, regardless of what any evaluation number shows.
+
+**Additional guardrails for the multi-track expansion (2a's three tracks).**
+Three timeframe tracks × roughly eight signal families each × multiple
+targets × pooled/per-ticker evaluation is a far larger search space than
+anything tested so far — these are binding on every track's implementation
+from here forward, not optional per-track judgment calls:
+
+1. **Embargoed folds, sized by horizon — not by lookback — a confirmed
+   gap, not yet built.** Corrected reasoning, worth recording precisely
+   since an earlier pass at this got the mechanism wrong: because folds
+   here are strictly sequential/expanding (train on everything strictly
+   before the fold, never after), a training sample's *feature* lookback
+   can never reach into the test fold — it only reaches further into the
+   past, however long the lookback is. No purging is needed on the feature
+   side, at any lookback. What actually leaks is a training sample's
+   *label*: the last training sample before a boundary has a label looking
+   `horizon_days` forward, and if that spills past the boundary, that
+   sample's outcome is entangled with the test period. This means embargo
+   size is driven by `horizon_days`, not `lookback_days`:
+   - **Next-day (horizon=1)**: embargo of 1 day — genuinely negligible, no
+     fold redesign needed. (This means the 16-feature set's corrected,
+     longer lookback grids — up to 50 days for SMA-ratio — do **not** by
+     themselves create a leakage risk for the next-day track; lookback
+     length was never the operative variable.)
+   - **Swing (horizon 5-20 days)**: a real but modest embargo, manageable
+     within existing fold sizes.
+   - **Long-horizon (horizon 63-252 days)**: embargo can exceed an entire
+     fold's own size (folds are ~80-90 days; embargo up to 252 days) — not
+     a bolt-on parameter. This track needs fewer, larger folds designed
+     around its embargo requirement, not the same fold scheme as the other
+     two tracks with an embargo parameter added.
+   `SignalSearch._make_folds` currently does plain contiguous chunking with
+   no embargo logic at all — needs to be built (as a horizon-aware embargo,
+   not a lookback-aware purge) before swing/long-horizon results are
+   trusted. Distinct from, and in addition to, the within-fold
+   "spaced/non-overlapping sampling" already noted in Sections 4/7/8, which
+   addresses a different problem (overlapping *labels* inflating a single
+   fold's apparent sample count, not cross-fold entanglement).
+2. **Each track gets its own sealed test block**, touched exactly once, at
+   the end, independently of the other tracks'. Once a decision is locked
+   from validation, it is never revisited using test performance — not even
+   "just a quick check."
+3. **Count the trials, across all tracks combined.** With this many
+   signal/target/scope combinations, track how many independent evaluations
+   have been run and weigh any "win" accordingly (the same logic behind the
+   Deflated Sharpe Ratio / Probability of Backtest Overfitting) — a result
+   from trial #40 needs a higher bar than one from trial #2.
+4. **Regularization, not manual per-signal backtesting**, for every ML
+   combination step in every track — the discipline already planned for the
+   next-day pooled model applies identically to the swing and long-horizon
+   tracks' combination steps.
+5. **No target-shopping**: testing a signal against raw direction, then
+   peer-relative, then whatever else, and reporting whichever looked best,
+   is itself an uncounted trial (see guardrail 3).
+6. **Each track needs its own numeric, pre-registered success bar**, written
+   down before that track is run — not "same standard as before" by
+   reference. Swing and long-horizon don't have this made explicit yet.
+7. **Realistic-expectation calibration extends to return-based metrics,
+   not just hit-rate.** ~52-56% directional accuracy remains the ceiling for
+   classification targets; for long-horizon's buy-and-hold comparison, a
+   Sharpe/CAGR dramatically above realistic long-run equity returns is
+   equally a leakage flag, not a win.
+8. **Minimum sample-size floors for non-overlapping windows.** A 252-day
+   horizon over ~13.5 years yields few truly independent samples per
+   ticker — a fold below some minimum independent-sample count should not
+   be reported as a result at all, regardless of what the number shows.
+9. **Check that a "win" isn't regime-concentrated.** Phase 1 already found
+   the always-up baseline swinging 33%-47% across folds within one span.
+   Worst-case-fold ranking partially guards against this, but any eventual
+   win should still be eyeballed for whether it holds up across genuinely
+   different market regimes, not just one dominant period (e.g. the
+   2023-2024 mega-cap rally).
+10. **Hypothesis-first, enforced retroactively.** A rationale written down
+    *before* running a signal and later confirmed is evidence. A plausible
+    mechanism invented only after seeing a positive result is p-hacking with
+    extra steps, and must be flagged as such, not written up as a finding.
+11. **Transaction costs eventually matter.** Any return-based comparison
+    (buy-and-hold vs. an active strategy) needs to account for realistic
+    trading costs/slippage before being trusted — raw hit-rate or gross
+    Sharpe can look fine and evaporate once costs are applied, especially
+    for the higher-turnover next-day/swing tracks vs. buy-and-hold's
+    near-zero turnover.
+12. **Record every trial, win or lose**, across all three tracks — the
+    discipline both summary documents have followed so far, now more
+    important, not less, given how much larger the search space is.
+13. **Live/paper trading (2c) remains the final, strongest check.** Nothing
+    above replaces it — everything above is what makes reaching it mean
+    something.
+14. **Cross-sectional features must recompute their pool average per date,
+    never globally.** `relative_momentum_10d` (Section 8, step 3) and the
+    swing/long-horizon rotation signals all mix multiple tickers' data for
+    the same date — not temporal leakage on its own (no ticker's data
+    reaches into the future), but a new-to-this-project risk distinct from
+    every single-ticker signal so far: if the pool average is computed once
+    over the whole dataset instead of freshly per date using only that
+    date's already-computed per-ticker values, an early date would be
+    scored using pool information from dates that hadn't happened yet —
+    genuine look-ahead leakage, introduced by the pooling step itself, not
+    by any individual ticker's signal.

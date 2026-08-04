@@ -34,6 +34,7 @@ module's single responsibility is turning bars into a leakage-safe label/
 signal, not fetching or caching them.
 """
 
+import statistics
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -287,6 +288,104 @@ def get_price_rsi_signal(ticker, T, window_days=14, overbought=70, oversold=30, 
         "window_days": window_days,
         "rsi": rsi,
         "regime": regime,
+    }
+
+
+def get_price_volatility_signal(ticker, T, window_days=10, cache_path=PRICE_CACHE_PATH):
+    """Compute realized volatility (population std of daily returns) over
+    the reference session's trailing window_days.
+
+    Exploratory/unvalidated (phase_2_summary.md Section 8, step 3): unlike
+    get_price_momentum_signal/get_price_sma_ratio_signal/get_price_rsi_signal,
+    this was never walk-forward tested in this project -- its window is a
+    round-number convention, not evidence. Leakage-safe by the same
+    settled-session logic as those functions (only sessions whose close
+    has actually passed as of T).
+    """
+    T_mkt = _to_market_dt(T)
+
+    start_date = (T_mkt - timedelta(days=15 + window_days * 3)).date()
+    end_date = T_mkt.date()
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    frame = frame[[_to_utc_dt(_session_close_dt(d)) <= now for d in frame.index]]
+    if frame.empty:
+        return None
+
+    dates = list(frame.index)
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
+    if ref_idx is None or ref_idx < window_days:
+        return None  # need window_days returns -> window_days + 1 closes
+
+    closes = [float(frame.iloc[i]["Close"]) for i in range(ref_idx - window_days, ref_idx + 1)]
+    daily_returns = [closes[i] / closes[i - 1] - 1.0 for i in range(1, len(closes))]
+    volatility = statistics.pstdev(daily_returns)
+
+    ref_date = dates[ref_idx]
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "window_days": window_days,
+        "volatility": volatility,
+    }
+
+
+def get_price_volume_ratio_signal(ticker, T, window_days=20, cache_path=PRICE_CACHE_PATH):
+    """Compute the reference session's volume relative to its own trailing
+    N-session average volume (mirrors get_price_sma_ratio_signal's
+    structure exactly, substituting Volume for Close).
+
+    Exploratory/unvalidated (phase_2_summary.md Section 8, step 3): never
+    walk-forward tested in this project; window is a round-number
+    convention (20 trading days =~ 1 calendar month), not evidence.
+    Leakage-safe: only uses sessions settled as of T. Legacy price_bars
+    rows fetched before the volume column existed (database.py's
+    migration) have a NULL volume -- treated as missing data here (returns
+    None for that date) rather than computing a bogus ratio.
+    """
+    T_mkt = _to_market_dt(T)
+
+    start_date = (T_mkt - timedelta(days=15 + window_days * 3)).date()
+    end_date = T_mkt.date()
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    frame = frame[[_to_utc_dt(_session_close_dt(d)) <= now for d in frame.index]]
+    if frame.empty:
+        return None
+
+    dates = list(frame.index)
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
+    if ref_idx is None or ref_idx < window_days - 1:
+        return None
+
+    window_volumes = [frame.iloc[i]["Volume"] for i in range(ref_idx - window_days + 1, ref_idx + 1)]
+    if any(pd.isna(v) for v in window_volumes):
+        return None  # legacy NULL-volume row in this window -- can't compute a real ratio
+
+    window_volumes = [float(v) for v in window_volumes]
+    average_volume = sum(window_volumes) / window_days
+    if average_volume == 0:
+        return None  # degenerate (all-zero volume window) -- ratio undefined, not zero
+
+    ref_date = dates[ref_idx]
+    ref_volume = window_volumes[-1]
+    ratio = ref_volume / average_volume - 1.0
+
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "window_days": window_days,
+        "reference_volume": ref_volume,
+        "average_volume": average_volume,
+        "ratio": ratio,
     }
 
 

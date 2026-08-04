@@ -12,6 +12,8 @@ from .labels import (
     get_price_momentum_signal,
     get_price_rsi_signal,
     get_price_sma_ratio_signal,
+    get_price_volatility_signal,
+    get_price_volume_ratio_signal,
     get_relative_price_label,
 )
 
@@ -25,5 +27,7 @@ __all__ = [
     "get_price_momentum_signal",
     "get_price_rsi_signal",
     "get_price_sma_ratio_signal",
+    "get_price_volatility_signal",
+    "get_price_volume_ratio_signal",
     "get_relative_price_label",
 ]
