@@ -54,6 +54,34 @@ DATE_BLOCKS = {
     "validation": ("2023-10-01", "2024-08-31"),
     "test": ("2024-09-01", "2024-12-31"),
 }
+
+# Phase 2a's own date-block split (phase_2_summary.md Section 4) -- separate
+# from DATE_BLOCKS above, not an overwrite: phase 1 still needs its own
+# blocks for reproducibility, and 2a's pooled Big-7 model spans a much
+# longer (~13.5-year) range. Note: 2a's validation range fully contains
+# phase 1's sealed test block (2024-09-01-2024-12-31) -- a known, accepted
+# consequence of this split, not an oversight; that block's original
+# reservation for a hypothetical later phase is explicitly released
+# (see phase_1_summary.md Section 8, step 12's update note).
+PHASE2_DATE_BLOCKS = {
+    "train": ("2012-05-18", "2021-12-31"),
+    "validation": ("2022-01-01", "2024-12-31"),
+    "test": ("2025-01-01", "2026-08-03"),
+}
+
+PEER_RELATIVE_DEADBAND = 0.00373  # locked per phase_2_summary.md Section 8:
+# the deadband for the next-day track's peer-relative label variant
+# (stock_return - mean(pool_return), pool mean includes the stock itself --
+# phase_2_summary.md Section 8's decision A). Deliberately separate from
+# DEADBAND, same reasoning as RELATIVE_RETURN_DEADBAND above: peer-relative
+# return has a smaller natural scale than raw return (shared Big-7/sector
+# drift cancels out in the difference). Chosen by percentile-matching,
+# pooled across all seven tickers over PHASE2_DATE_BLOCKS train+validation
+# (22,225 (ticker, date) rows with full 7-ticker pool coverage): the
+# threshold on |peer_relative_return| that reproduces the same ~27.17% flat
+# fraction DEADBAND produces on |raw_return| -- decided before
+# training/evaluating any classifier on this label variant, not tuned
+# against a result.
 # --------------------------------------------------------------------------
 
 

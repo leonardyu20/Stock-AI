@@ -9,15 +9,19 @@ price-only rule families plus a small 3-feature ML combo, all on AAPL,
 2023-2024 — is complete and found the same negative result as phase 1
 (Section 7). The main quant-model deliverable — a broader feature library,
 pooled across all seven tickers, over ~13.5 years of history, tested
-against multiple prediction targets — has an approved plan (Section 8) but
-is **not yet implemented**. Section 8 also now includes two additional,
-parallel tracks: a **long-horizon** track testing signals (momentum,
-mean-reversion, others) at horizons matched to their own documented
-economic mechanism, and a **swing** track (5-20 trading days) testing
-whether a longer window reduces noise in both the price signals and
-(if ever revisited) phase 1's news-sentiment aggregation — since the
-next-day-only results above may reflect a horizon mismatch or noise floor
-rather than an absence of any real effect.
+against six prediction-target variants — is now **built and run**
+(Section 7's main-model subsection): 11 of 12 (target, model) trials found
+no edge, consistent with every prior result in this project, but one
+(`overnight_return` predicted by XGBoost) cleared the pre-registered bar in
+every walk-forward fold — the first result across this entire project to
+do so, though with real caveats (trial #10 of 12; mean IC just above the
+stated realistic range; strongest in the most recent regime) that keep it
+short of anything actionable yet. Section 8 also includes two additional,
+parallel tracks, not yet built: a **long-horizon** track testing signals
+(momentum, mean-reversion, others) at horizons matched to their own
+documented economic mechanism, and a **swing** track (5-20 trading days)
+testing whether a longer window reduces noise in both the price signals
+and (if ever revisited) phase 1's news-sentiment aggregation.
 
 **Phase naming.** The project's overall phase 2 has three parts: **2a** —
 build and validate a quant-only (price-based) model (this document); **2b**
@@ -249,7 +253,7 @@ has actually passed as of T), so no new leakage audit was needed for those.
 
 ---
 
-## 7. What's implemented so far (preliminary signal check)
+## 7. What's implemented so far
 
 ### Architecture
 
@@ -311,23 +315,131 @@ reached with sentiment.
 - The main quant-model deliverable itself (Section 8) — this whole session
   was a preliminary check, not that deliverable.
 
+### Implemented in the main quant model session
+
+Section 8's steps 1-7 (all but 3b and 8) are now done — the first serious
+attempt at "the" quant model, not another preliminary check.
+
+**Architecture:**
+- **`database.py`** — additive migration for a `volume` column on
+  `price_bars`, mirroring the existing tickers-column migration pattern.
+- **`prices/labels.py`** — `get_price_volatility_signal`,
+  `get_price_volume_ratio_signal`: two new leakage-safe primitives (same
+  settled-session logic as the existing three), explicitly documented as
+  exploratory/unvalidated.
+- **`prices/cache.py`** — fetches/persists `Volume` alongside `Open`/`Close`.
+- **`config.py`** — `PHASE2_DATE_BLOCKS` (train 2012-05-18–2021-12-31 /
+  validation 2022-01-01–2024-12-31 / test 2025-01-01–2026-08-03) and
+  `PEER_RELATIVE_DEADBAND = 0.00373`, percentile-matched across 22,225
+  pooled (ticker, date) rows to reproduce `DEADBAND`'s ~27.17% flat-fraction
+  — landed close to phase 1's own `RELATIVE_RETURN_DEADBAND` (0.343%), a
+  reassuring cross-check.
+- **`pipeline/quant_features.py`** — `QuantFeatureBuilder`: the corrected
+  16-feature library (full Section-7-tested grids for momentum/SMA-ratio/RSI,
+  exploratory volatility/volume-ratio, cross-sectional `relative_momentum_10d`
+  pooled fresh per date per guardrail 14).
+- **`pipeline/quant_dataset.py`** — `QuantDatasetBuilder`: one row per
+  (ticker, decision_date) carrying all six label variants (`label_direction`/
+  `return`, `label_peer_relative`/`peer_relative_return`, `overnight_return`/
+  `intraday_return`), self-inclusive pool mean for peer-relative, decision
+  time fixed at T for the overnight/intraday split. No persistence (~5
+  minutes to build the full pooled dataset, acceptable as a one-time
+  per-run cost).
+- **`pipeline/quant_model_search.py`** — `QuantModelSearch`: expanding-window
+  walk-forward folds, horizon-driven embargo (guardrail 1), operates on
+  pre-built rows rather than dynamic per-date fetching, row-based baselines
+  (`RandomRowBaseline`/`AlwaysUpRowBaseline`/`MomentumRowBaseline`).
+- **`scripts/train_quant_model.py`** — CLI entrypoint: L1 logistic
+  regression / Lasso (each wrapped in a `StandardScaler` pipeline, refit
+  per fold — the 16 features span wildly different natural scales, e.g.
+  RSI 0-100 vs. momentum ~±0.1, which would otherwise bias L1's feature
+  selection by scale rather than signal) and XGBoost, at
+  `train_classifiers.py`'s existing conservative settings, unchanged.
+- **Tests** — grew from 98 to 133, all passing.
+
+**Two real bugs, found only by end-to-end runs against real data, not by
+mocked unit tests** (both now covered by tests using the actual failing
+input, not a simplified stand-in):
+1. `statistics.correlation` returns `nan` instead of raising
+   `StatisticsError` for a constant `numpy.float64` sequence — an
+   uncaught `nan` would have silently poisoned the averaged information
+   coefficient with no error at all.
+2. `XGBRegressor.predict()` returns `numpy.float32`, not `float64` —
+   `float64` happens to subclass Python's own `float` and serializes to
+   JSON fine; `float32` doesn't, and crashed the results write at the very
+   end of a real ~5-minute, 12-trial run.
+
+**Results — 12 trials (6 targets x 2 model families), pooled across all
+seven tickers, 22,176 rows:**
+
+| trial | target | model | metric |
+|---|---|---|---|
+| 1 | label_direction | logistic | mean Δ -0.04%, min Δ -0.62% |
+| 2 | label_direction | xgboost | mean Δ -0.62%, min Δ -1.89% |
+| 3 | return | lasso | degenerate (regularized to near-constant) |
+| 4 | return | xgboost | mean IC +0.021, min -0.023 |
+| 5 | label_peer_relative | logistic | mean Δ +1.97%, **min Δ -0.61%** |
+| 6 | label_peer_relative | xgboost | mean Δ +2.16%, **min Δ -0.73%** |
+| 7 | peer_relative_return | lasso | degenerate |
+| 8 | peer_relative_return | xgboost | mean IC -0.003, min -0.073 |
+| 9 | overnight_return | lasso | ~0.000 (no signal) |
+| **10** | **overnight_return** | **xgboost** | **mean IC +0.060, min IC +0.022 — positive in every fold** |
+| 11 | intraday_return | lasso | ~0.000 |
+| 12 | intraday_return | xgboost | mean IC +0.034, min -0.059 |
+
+**Honest interpretation:** 11 of 12 trials land exactly where every prior
+test in this project has — trials 5-6 show the same "positive on average,
+negative in the worst fold" pattern already flagged repeatedly as
+spectacular-but-fragile, not a real edge by the locked standard.
+
+**Trial 10 is the one exception — the first result across phase 1, the
+preliminary signal check, and this main model to show a positive metric in
+every single walk-forward fold.** Checked its fold-level detail before
+treating it as anything (per guardrail 9): ICs of +0.025, +0.022, +0.086,
++0.096, +0.070 across the 5 folds (~1,050+ samples each) — every fold
+positive, so it isn't resting on one lucky fold, but three honest caveats
+keep it short of a clean win:
+- **Trial #10 of 12** (guardrail 3) — a modest but real multiple-comparisons
+  burden.
+- **Mean IC (0.060) sits just above the stated realistic ceiling (0.02-0.05)**
+  from Section 5, though well below the 0.10 leakage-flag line — an
+  ambiguous zone, not squarely "typical."
+- **The IC trends upward across folds, and the strongest folds are 2023-2024**
+  — exactly the mega-cap-rally period guardrail 9 flags as a possible
+  confound. Every fold is positive, so the effect isn't confined to that
+  regime, but it is stronger there, not uniform across the validation span.
+
+Also notable: only XGBoost sees this — Lasso found nothing on the same
+target (`overnight_return`), so it's a nonlinear relationship, not a simple
+linear story. This directly validates the overnight/intraday decomposition
+hypothesis from Section 1's refinement note: decomposing next-day return
+into components found something the combined return — tested three
+separate times across this project (sentiment, quant rules, quant+sentiment
+combo) — never showed.
+
+**Not acted on, deliberately:** the sealed test block remains untouched
+(step 8). Trial 10 is worth a closer look — e.g., inspecting XGBoost's
+feature importances to see what it's actually using — before any decision
+about whether it's real enough to eventually check against that block.
+
+**Not yet implemented:**
+- Step 3b — swing/long-horizon tracks' own walk-forward validation passes
+  for their remaining candidate signals.
+- Feature-importance investigation of trial 10.
+- The long-horizon and swing tracks themselves, and 2b/2c.
+
 ---
 
 ## 8. Immediate next steps, in order
 
-The main quant-model deliverable — approved, not yet built. None of the
-following has been started; every decision below was locked in advance so
-results can't be second-guessed once they start coming in.
+The main quant-model deliverable — approved, and **steps 1-7 are now done**
+(step 3b and step 8 deliberately remain open; see below). Every decision
+was locked in advance, before results came in.
 
-1. **Add a `volume` column to `price_bars`** (`database.py`) via an
-   additive migration (mirrors `_migrate_articles_add_tickers_column`'s
-   pattern — plain `ALTER TABLE ... ADD COLUMN`, existing rows `NULL` and
-   self-heal). `prices/cache.py`'s `_download_daily_frame`/
-   `_store_price_window` need to also pull/persist `Volume`.
-2. **Warm the price cache for all seven Big-Seven tickers**, 2012-05-18
-   through the most recent session (verified common start date — META's
-   IPO is the binding constraint).
-3. **Build `pipeline/quant_features.py`'s `QuantFeatureBuilder`** —
+1. ~~Add a `volume` column to `price_bars`~~ **Done.**
+2. ~~Warm the price cache for all seven Big-Seven tickers~~ **Done.**
+3. ~~Build `pipeline/quant_features.py`'s `QuantFeatureBuilder`~~ **Done,**
+   as specified below —
    scoped specifically to the **next-day track** (lookback windows below
    are only valid because they were walk-forward tested against the 1-day
    horizon in Section 7 — not a generic builder to be reused as-is for the
@@ -355,48 +467,42 @@ results can't be second-guessed once they start coming in.
    Per guardrail 4 (Section 9), this full candidate bank is fed to
    regularized models (L1 logistic regression / XGBoost) for selection —
    not manually tested feature-by-feature against baseline.
-3b. **Before the swing and long-horizon tracks get their own feature
-   builders, each needs its own Section-7-equivalent walk-forward
-   validation pass** — running `SignalSearch` (or its purge/embargo-capable
-   successor, guardrail 1) against that track's own horizon, for whichever
-   of that track's candidate signals don't already have a validated window.
-   Currently: the long-horizon track's momentum/mean-reversion hypothesis
-   already has this (its own 63/126/252-day grid, tested at that horizon by
-   construction); nothing else in either track does yet — 52-week high/low,
-   the 200-day trend filter, low-vol, and long-horizon rotation in the
-   long-horizon track, and all eight of the swing track's candidates, are
-   currently proposed windows, not validated ones. This is real,
-   not-yet-done work, separate from and prior to building either track's
-   feature builder — not something to skip by borrowing next-day's grids.
-4. **Build `pipeline/quant_dataset.py`** — produces all three prediction
-   targets (raw direction, raw continuous return, peer-relative
-   direction/return) per (ticker, date), pooled across all seven tickers,
-   tagged by the new `PHASE2_DATE_BLOCKS` (Section 4). Also computes the
-   overnight/intraday return decomposition (see refinement below) as
-   additional target variants, reusing the same `Open`/`Close` columns.
-5. **Build `pipeline/quant_model_search.py`'s `QuantModelSearch`** —
-   expanding-window walk-forward folds within the validation block (train
-   on everything up to the fold, evaluate, roll forward — not one fixed
-   split), classification metrics via the existing
-   `BaselineEvaluator`/`PredictionEvaluator`, plus new regression metrics
-   (RMSE, information coefficient per the Section 5 bar) for the continuous
-   targets. Same worst-case-fold-first ranking as
-   `GridSearchRunner`/`SignalSearch`. **Pooled evaluation must report
-   distinct-date count alongside raw pooled row count** — phase 1's
-   multi-stock session found same-date labels agree ~72% of the time across
-   tickers (shared market beta), so a pooled fold's *effective* sample size
-   is closer to its distinct-date count than its raw row count (7 tickers ×
-   1 date ≠ 7 independent samples). Same reporting convention
-   `train_classifiers.py` already uses for phase 1's pooled runs.
-6. **Build `scripts/train_quant_model.py`** — CLI entrypoint: warms cache,
-   builds the pooled dataset, runs the walk-forward harness for all 3
-   targets, writes results to `data/results/`.
-7. **Report results honestly** (update this document's Section 7) against
-   the Section 5 success bar — whichever way they land, following the same
-   discipline as every prior phase.
-8. **Sealed test block (2025-01-01 onward) stays untouched** until every
-   decision above is locked from validation-only results — then run once,
-   report as-is.
+3b. **Still open, not done.** Before the swing and long-horizon tracks get
+   their own feature builders, each needs its own Section-7-equivalent
+   walk-forward validation pass — running `SignalSearch` (or its
+   purge/embargo-capable successor, guardrail 1) against that track's own
+   horizon, for whichever of that track's candidate signals don't already
+   have a validated window. The long-horizon track's momentum/mean-reversion
+   hypothesis already has this; nothing else in either track does — 52-week
+   high/low, the 200-day trend filter, low-vol, and long-horizon rotation,
+   and all eight of the swing track's candidates, are still proposed
+   windows, not validated ones.
+4. ~~Build `pipeline/quant_dataset.py`~~ **Done** — produces all six
+   labeled target variants (raw direction/return, peer-relative
+   direction/return, overnight/intraday return) per (ticker, date), pooled
+   across all seven tickers, tagged by `PHASE2_DATE_BLOCKS`.
+5. ~~Build `pipeline/quant_model_search.py`'s `QuantModelSearch`~~ **Done** —
+   expanding-window walk-forward folds, horizon-driven embargo (guardrail 1),
+   classification and regression metrics, baselines read directly from the
+   same rows as the model (not re-fetched). **Two real bugs found and fixed
+   by end-to-end runs against real data, neither caught by mocked unit
+   tests**: (1) `statistics.correlation` returns `nan` instead of raising
+   for a constant `numpy.float64` sequence, silently poisoning the averaged
+   information coefficient; (2) `XGBRegressor.predict()` returns
+   `numpy.float32`, which isn't JSON-serializable and crashed the results
+   write at the very end of a 12-trial run, after ~5 minutes of real
+   computation. Both are now covered by tests using the actual numpy types
+   that triggered them, not the plain-Python-type versions that never
+   exercised the bug.
+6. ~~Build `scripts/train_quant_model.py`~~ **Done** — CLI entrypoint:
+   warms cache, builds the pooled dataset (22,176 rows, 7 tickers x 3,175
+   trading days), runs all 6 targets x 2 model families (12 trials), writes
+   `data/results/quant_model_search_results.json`.
+7. ~~Report results honestly~~ **Done — see the new subsection in Section 7
+   below.**
+8. **Sealed test block (2025-01-01 onward) stays untouched**, correctly
+   still not done — no candidate has been locked in as final, so there is
+   nothing yet that should be checked against it.
 
 Out of scope for these steps: 2b's combination-model internals, rebuilding
 sentiment for all 7 tickers, and any 2c/Alpaca work. Noted only for forward
