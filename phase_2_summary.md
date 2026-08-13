@@ -1,5 +1,9 @@
 # Project: Phase 2a — Quant-Only (Price-Based) Model
 
+**Phase 2a is closed.** See Section 10 for the final verdict across all
+three tracks (93 trials, no quant-only edge found) before reading the
+session-by-session detail below. Phase 2b (`phase_2b_summary.md`) is next.
+
 **Status as of this document:** Phase 1 (`phase_1_summary.md`) found no
 news-sentiment edge over "always predict up" for AAPL, individually or
 pooled across the Big Seven. This phase (2a) builds and validates a
@@ -1503,7 +1507,20 @@ from here forward, not optional per-track judgment calls:
 2. **Each track gets its own sealed test block**, touched exactly once, at
    the end, independently of the other tracks'. Once a decision is locked
    from validation, it is never revisited using test performance — not even
-   "just a quick check."
+   "just a quick check." **Clarified at the end of this phase**: in
+   practice, all three tracks share the same calendar range
+   (`PHASE2_DATE_BLOCKS["test"]`, 2025-01-01 onward), not three distinct
+   date ranges. That's fine — "independently" means each track's *decision*
+   to check its own test-block performance is made on its own terms (its
+   own locked, validation-only-selected candidate, its own timing), not
+   that the calendar dates themselves must differ. What this guardrail
+   actually forbids is using one track's test-block result to inform
+   another's still-open decision, or touching any track's test block before
+   that track has a real candidate locked from validation alone — neither
+   has happened; no track has touched its test block at all. Recorded here
+   explicitly rather than left implicit, since it never came up in practice
+   (no candidate ever reached this point) but should be settled before one
+   does, not decided in the moment.
 3. **Count the trials, across all tracks combined.** With this many
    signal/target/scope combinations, track how many independent evaluations
    have been run and weigh any "win" accordingly (the same logic behind the
@@ -1563,3 +1580,57 @@ from here forward, not optional per-track judgment calls:
     scored using pool information from dates that hadn't happened yet —
     genuine look-ahead leakage, introduced by the pooling step itself, not
     by any individual ticker's signal.
+
+---
+
+## 10. Phase 2a conclusion
+
+**93 trials, three tracks, one consistent verdict: no quant-only,
+price-based signal found a real edge over "always predict up" on the Big
+Seven, at any horizon tested.**
+
+| Track | Rule-based validation | Feature builder + regularized model | Return-based benchmark |
+|---|---|---|---|
+| Next-day | 4 rule families, preliminary (Section 7) — no edge | 12 trials — 11/12 no edge; 1 (`overnight_return`×XGBoost) cleared the bar in every fold, but never acted on (trial #10/12; mean IC above the realistic range; strongest in 2023-2024) | — |
+| Long-horizon | 12 trials (momentum, mean-reversion, 52-week high/low, 200d trend filter) — no edge, any horizon | 24 trials — closed as not viable (2 real bugs found and fixed; every horizon left with 1-6 independent validation dates per fold, too thin to trust regardless) | Done — pooled buy-and-hold: **+21.49% CAGR, 0.768 Sharpe** (2022-2024), beating every signal tested in this track |
+| Swing | 21 trials (momentum, reversal, MA crossover ×2, MACD, breakout, squeeze) — no edge, any horizon | 24 trials — 20d excluded by the sample floor as anticipated; none of the remaining 16 (5d/10d) clear the bar | — |
+
+**What this means, plainly:** the Big Seven's 2012-2024 span — and
+especially the 2022-2024 validation window — was an unusually strong,
+persistent bull run for exactly the most heavily-traded, most-analyzed
+mega-cap names in the market. That combination (a strong dominant trend +
+a small, correlated, efficiently-priced universe) is the leading,
+best-evidenced explanation for why every rule-based signal, every
+regularized model, and even the deferred candidates' own reasoning (small-
+universe caveat on low-vol/rotation) point the same direction — not a
+failure of the testing discipline. The long-horizon buy-and-hold figure
+makes this concrete: the passive alternative beat every active signal
+tested against it.
+
+**The one exception is explicitly not a finding.** Trial #10 of the
+next-day track's 12 cleared the pre-registered bar in every walk-forward
+fold — the only result across 93 trials to do so — but three caveats
+(multiple-comparisons burden at trial #10/12; mean IC (0.060) above the
+stated realistic ceiling (0.02-0.05); an upward trend concentrated in the
+2023-2024 regime) keep it short of a locked candidate. It was investigated
+(feature importances: no single dominant feature, consistent top features
+across folds) but never acted on. No sealed test block, in any track, has
+been touched.
+
+**Deliberately deferred, not abandoned:** cross-sectional rotation (both
+tracks) and long-horizon low-vol both hinge on the same small-universe
+caveat (7 correlated mega-caps vs. the hundreds of names this style of
+research typically needs) — revisiting the ticker universe would need to
+happen before either is worth another pass. Swing-window sentiment is out
+of scope for this phase entirely (needs a code fix in
+`SentimentAggregator` and belongs to a quant+sentiment discussion, not a
+quant-only one).
+
+**Where phase 2b starts from:** exploratory across the board, not scoped
+to trial 10 specifically — neither phase 1's sentiment-alone work nor
+2a's quant-alone work found an edge, so 2b's own hypothesis needs to be
+built from that position, not from treating trial 10 as a settled
+foundation to layer sentiment onto. Documented separately in
+`phase_2b_summary.md`, following this document's own relationship to
+`phase_1_summary.md` — a companion, not a merge, with guardrails carried
+over unchanged and conclusions referenced rather than re-derived.
