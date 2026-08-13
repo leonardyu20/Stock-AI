@@ -90,7 +90,7 @@ class QuantModelSearch:
         cutoff_index = max(0, fold_start_index - embargo_days)
         return self._all_dates[cutoff_index]
 
-    def run(self, feature_keys, target_column, target_type, model, baselines=None, n_folds=5, embargo_days=1, output_path=None):
+    def run(self, feature_keys, target_column, target_type, model, baselines=None, n_folds=5, embargo_days=1, min_samples_per_fold=1, output_path=None):
         """Evaluates one (target_column, model) pair across expanding-window
         walk-forward folds within the validation block.
 
@@ -104,6 +104,24 @@ class QuantModelSearch:
         rows; swing/long-horizon reusing this harness must pass their own
         horizon here, not the default.
 
+        min_samples_per_fold: guardrail 8's minimum-sample floor, checked
+        against each fold's *distinct decision-date count*, not its raw
+        row count -- for a pooled multi-ticker dataset, same-date rows
+        aren't independent samples (they share market-wide movement,
+        which is exactly why peer-relative labels exist at all; for
+        peer-relative specifically, deviations across the pool are also
+        constrained to sum to zero each date). A fold's true sample size
+        is how many distinct dates it covers, not tickers x dates -- a
+        real gap caught via an end-to-end long-horizon run whose "20-row"
+        floor was quietly clearing on folds with as few as 1-3 distinct
+        dates. A fold below it is excluded from the reported result and
+        flagged, not silently averaged in. Defaults to 1 (no real floor),
+        same pattern as embargo_days: next-day's folds always cover
+        100+ distinct dates, so no floor is needed there, but long-
+        horizon/swing callers reusing this harness must pass their own
+        floor explicitly (e.g. 20, matching SpacedSignalSearch's), not
+        rely on this default.
+
         baselines: row-based baselines (predict(row) -> label or None),
         only meaningful for classification targets -- ignored for
         regression, which has no comparable "baseline accuracy" concept.
@@ -116,6 +134,7 @@ class QuantModelSearch:
         cumulative_pool = list(self._train_rows)
 
         fold_details = []
+        excluded_folds = []
         for fold_dates in folds:
             fold_date_set = set(fold_dates)
             fold_rows = [r for r in self._validation_rows if r["decision_date"] in fold_date_set and target_column in r]
@@ -130,12 +149,21 @@ class QuantModelSearch:
 
             if fold_metric is not None:
                 fold_metric["fold_size"] = len(fold_rows)
-                fold_details.append(fold_metric)
+                if fold_metric["decision_date_count"] < min_samples_per_fold:
+                    excluded_folds.append({
+                        "fold_size": fold_metric["fold_size"],
+                        "sample_count": fold_metric["sample_count"],
+                        "decision_date_count": fold_metric["decision_date_count"],
+                        "reason": f"below minimum sample floor ({min_samples_per_fold} distinct dates)",
+                    })
+                else:
+                    fold_details.append(fold_metric)
 
             # Roll forward: this fold's rows join the training pool for the next one.
             cumulative_pool += [r for r in self._validation_rows if r["decision_date"] in fold_date_set]
 
         result = self._summarize(target_column, target_type, fold_details)
+        result["excluded_folds"] = excluded_folds
         if output_path:
             with open(output_path, "w") as handle:
                 json.dump(result, handle, indent=2)
@@ -173,6 +201,7 @@ class QuantModelSearch:
         always_up_rate = baseline_accuracies.get("AlwaysUpRowBaseline", 0.0)
         return {
             "sample_count": model_summary["total"],
+            "decision_date_count": len({r["decision_date"] for r in test_usable}),
             "model_accuracy": model_summary["success_rate"],
             "baseline_accuracies": baseline_accuracies,
             "delta_over_always_up": model_summary["success_rate"] - always_up_rate,
@@ -211,6 +240,7 @@ class QuantModelSearch:
 
         return {
             "sample_count": len(y_test),
+            "decision_date_count": len({r["decision_date"] for r in fold_rows}),
             "rmse": rmse,
             "information_coefficient": information_coefficient,
         }

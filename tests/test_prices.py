@@ -100,6 +100,103 @@ class PriceCacheAndLabelTests(unittest.TestCase):
         self.assertEqual(signal["reference_date"], "2026-06-04")
         self.assertEqual(signal["label"], "down")
 
+    def test_52wk_extremes_signal_computes_proximity_to_trailing_high_low(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0, 102.0, 103.0],
+                "Close": [90.0, 110.0, 95.0, 100.0],
+            },
+            index=pd.Index([
+                datetime(2026, 6, 1).date(),
+                datetime(2026, 6, 2).date(),
+                datetime(2026, 6, 3).date(),
+                datetime(2026, 6, 4).date(),
+            ]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_52wk_extremes_signal("NVDA", "2026-06-04", window_days=4)
+
+        # window high/low include the reference session itself: high=110
+        # (06-02), low=90 (06-01), reference close=100.
+        expected_proximity = (100.0 - 90.0) / (110.0 - 90.0)
+        self.assertAlmostEqual(signal["proximity"], expected_proximity)
+        self.assertEqual(signal["window_high"], 110.0)
+        self.assertEqual(signal["window_low"], 90.0)
+        self.assertEqual(signal["reference_date"], "2026-06-04")
+
+    def test_macd_signal_computes_ema_crossover_histogram(self):
+        # Hand-verified via an independent re-implementation of the same
+        # seeded-EMA formula (not just re-running the production code) --
+        # see the session notes: fast=2, slow=3, signal=2 with this exact
+        # 14-session closes series.
+        closes = [
+            100.0, 99.26682935383214, 97.32277357130366, 98.87931488258263,
+            96.38636888925544, 97.13754291940226, 96.69736533779036,
+            94.1033578112133, 94.65540794353925, 91.91787755263314,
+            91.95339733826984, 89.44238530329217, 87.07737639669922, 87.04901072069681,
+        ]
+        frame = pd.DataFrame(
+            {"Open": closes, "Close": closes},
+            index=pd.Index([datetime(2026, 1, day).date() for day in range(1, len(closes) + 1)]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_macd_signal("NVDA", "2026-01-14", fast=2, slow=3, signal=2)
+
+        self.assertAlmostEqual(signal["macd"], -0.6404012456636394)
+        self.assertAlmostEqual(signal["signal_line"], -0.6988572522314673)
+        self.assertAlmostEqual(signal["histogram_ratio"], 0.0006637752044493399)
+        self.assertEqual(signal["reference_date"], "2026-01-14")
+
+    def test_macd_signal_none_when_insufficient_history(self):
+        # buffer_sessions = slow*4 + signal = 3*4+2 = 14 -- one session
+        # short of that minimum.
+        closes = [100.0 + i for i in range(13)]
+        frame = pd.DataFrame(
+            {"Open": closes, "Close": closes},
+            index=pd.Index([datetime(2026, 1, day).date() for day in range(1, len(closes) + 1)]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_macd_signal("NVDA", "2026-01-13", fast=2, slow=3, signal=2)
+
+        self.assertIsNone(signal)
+
+    def test_52wk_extremes_signal_none_when_window_is_flat(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 100.0],
+                "Close": [100.0, 100.0],
+            },
+            index=pd.Index([
+                datetime(2026, 6, 1).date(),
+                datetime(2026, 6, 2).date(),
+            ]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_52wk_extremes_signal("NVDA", "2026-06-02", window_days=2)
+
+        self.assertIsNone(signal)  # degenerate window (high == low) -- proximity undefined
+
+    def test_52wk_extremes_signal_none_when_insufficient_history(self):
+        frame = pd.DataFrame(
+            {
+                "Open": [100.0, 101.0],
+                "Close": [100.0, 102.0],
+            },
+            index=pd.Index([
+                datetime(2026, 6, 1).date(),
+                datetime(2026, 6, 2).date(),
+            ]),
+        )
+
+        with patch("prices.labels._download_daily", return_value=frame):
+            signal = prices.get_price_52wk_extremes_signal("NVDA", "2026-06-02", window_days=5)
+
+        self.assertIsNone(signal)
+
     def test_sma_ratio_signal_none_when_insufficient_history(self):
         frame = pd.DataFrame(
             {

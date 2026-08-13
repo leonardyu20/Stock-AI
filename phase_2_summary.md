@@ -133,7 +133,7 @@ Key decisions carried over or newly made:
 | Decision | Value | Notes |
 |---|---|---|
 | Horizon (pooled next-day model) | **Locked: 1 trading session** (same as phase 1) | Reuses `config.PREDICTION_HORIZON_DAYS`; no new decision needed. Applies to Sections 7's preliminary check and Section 8's steps 1-8 (the pooled model). |
-| Horizon (long-horizon track, planned) | **Momentum**: lookback and forward horizon both ∈ {63, 126, 252} trading days (≈3/6/12 months, per Jegadeesh & Titman). **Mean-reversion**: horizon set to match its own longer-horizon literature (e.g., De Bondt & Thaler-style multi-month/multi-year reversal), not yet finalized to a specific grid. | New, parallel track (Section 8) — decided from the literature before running anything, not fit to this data; not a replacement for the next-day horizon above. |
+| Horizon (long-horizon track) | **Momentum** and **mean-reversion** (sign-flipped): lookback and forward horizon both ∈ {63, 126, 252} trading days (≈3/6/12 months, per Jegadeesh & Titman). Mean-reversion's classic De Bondt & Thaler 3-5yr/3-5yr window isn't supportable by this ~13.5-year dataset (would leave ~1-2 independent samples per ticker total) — resolved to reuse momentum's own grid instead (Section 7, step 3b). Both validated: all trials underperformed always-up. | New, parallel track (Section 8) — decided from the literature before running anything, not fit to this data; not a replacement for the next-day horizon above. |
 | Horizon (swing track, planned) | Lookback and forward horizon both ∈ {5, 10, 20} trading days | New, parallel track (Section 8) — motivated by noise reduction (both news aggregation and price labels), not a documented long-horizon mechanism; distinct rationale from the long-horizon track above. |
 | Deadband | **Locked: 0.5%** (`config.DEADBAND`, phase 1) | Reused as-is for raw-direction labels throughout; the long-horizon and swing tracks will each need their own deadband, recalibrated for that horizon's natural return scale (same reasoning as `RELATIVE_RETURN_DEADBAND`'s recalibration in phase 1). |
 | Momentum lookback grid (tested) | {1, 3, 5, 10, 20} trading days | Walk-forward tested (Section 7); best worst-case fold at lookback=10. |
@@ -231,6 +231,69 @@ at its own horizon — "always predict up" over 6-12 months (or even over
 1-4 weeks) is a different bar than over 1 day, so results across all three
 tracks are not directly comparable without each having its own matched
 baseline.
+
+**Each track's own numeric bar, closing guardrail 6's gap** — decided now,
+before either track's feature builder or regularized model gets built,
+same discipline as the next-day bar above (decided before Section 8's main
+quant model, not after). Both tracks' baselines are already matched per
+horizon: their own `SpacedSignalSearch` runs compute a fold-specific
+always-up rate directly (long-horizon's swung 39-71%; swing's ~38-46%
+across the 33 rule-based trials already run), so "beat always-up" already
+means "beat *that fold's own* rate," not a fixed number.
+
+**Long-horizon track:**
+1. **Classification targets**: positive min-delta-over-always-up across
+   *every* fold that clears the 20-sample floor (guardrail 8) — the same
+   primary criterion already used to grade all 12 rule-based trials. No
+   fixed realistic-accuracy ceiling is pre-registered here (unlike
+   next-day's 52-56%): always-up's own rate swings too widely by regime at
+   this horizon (39-71% observed) for a fixed accuracy number to mean the
+   same thing across folds, and there isn't a clean literature-sourced
+   hit-rate magnitude to translate the way Grinold & Kahn's IC framework
+   provides below — deliberately left qualitative rather than inventing a
+   number that would look precise without being grounded. Guardrail 10's
+   general rule ("an unexpectedly great result is a signal to hunt for a
+   bug") is the operative check instead.
+2. **Regression targets**: identical numeric bar to next-day's — minimum
+   fold IC positive in every viable fold, realistic range **IC ≈
+   0.02-0.05**, **IC > 0.10** is a leakage red flag. Reused as-is, not
+   rescaled: IC is a dimensionless correlation between forecast and
+   realized return, so unlike a hit-rate or return magnitude it doesn't
+   need horizon-specific recalibration — the same Grinold & Kahn framework
+   applies at a 252-day horizon exactly as it does at 1-day.
+3. **Return-based (buy-and-hold comparison — done, see Section 7's newest
+   subsection)**: per guardrail 7, a strategy's CAGR or Sharpe ratio
+   *dramatically* above realistic long-run U.S. equity figures (commonly
+   cited: ~7-10% nominal long-run CAGR, ~0.4-0.5 long-run Sharpe) is a
+   leakage flag, not a discovery — same "spectacular is suspicious" logic
+   as the hit-rate/IC bars above, just in return-space. (This bar is about
+   a *strategy's* return, not buy-and-hold's own — buy-and-hold makes no
+   prediction, so a high number there just describes how strong the
+   passive alternative was, not a result to flag.)
+4. All three folded into guardrail 9's regime-concentration check (already
+   applied when interpreting the rule-based results above) and guardrail
+   3's trial count (to be fixed when the feature builder/model search
+   itself is scoped — a separate decision from this bar).
+
+**Swing track:**
+1. **Classification targets**: same primary criterion as long-horizon —
+   positive min-delta-over-always-up across every fold clearing the
+   20-sample floor. Swing's always-up rate is somewhat less regime-swingy
+   than long-horizon's in what's been observed so far (~38-46% vs.
+   39-71%), but still not close enough to next-day's near-50% baseline to
+   justify reusing a fixed 52-56%-style accuracy ceiling — same
+   qualitative "hunt for a bug if spectacular" fallback as long-horizon,
+   for the same reason.
+2. **Regression targets**: identical bar to next-day and long-horizon —
+   positive min-fold IC, realistic **0.02-0.05**, **>0.10** flagged. Same
+   reasoning: IC doesn't need horizon rescaling.
+3. No return-based/buy-and-hold bar drafted yet for swing — that
+   comparison was never proposed for this track the way it was for
+   long-horizon (Section 8's swing section doesn't include a buy-and-hold
+   candidate), so there's nothing to pre-register here; if a return-based
+   swing comparison is ever added, guardrail 7's general principle
+   (unrealistic returns/Sharpe = leakage flag, not a win) still applies by
+   default.
 
 ---
 
@@ -417,16 +480,432 @@ into components found something the combined return — tested three
 separate times across this project (sentiment, quant rules, quant+sentiment
 combo) — never showed.
 
+**Feature-importance investigation of trial 10 (done):** re-fit XGBRegressor
+fold-by-fold with the exact trial-10 settings
+(`scripts/inspect_trial10_feature_importance.py`, one-off diagnostic, not a
+new locked artifact) and pulled gain-based `feature_importances_` per fold.
+Two real bugs surfaced and were fixed before trusting the result — worth
+recording since they're the same class of mistake this project has caught
+before:
+- The first version of the script omitted the walk-forward harness's
+  roll-forward step (`cumulative_pool += ...`), silently freezing every
+  fold's training set at the original 2012-2021 train split instead of
+  expanding it with prior validation folds. Caught by comparing fold sample
+  counts against a direct debug run of `QuantModelSearch`'s own
+  bookkeeping — the buggy script showed folds 2-5 stuck at an identical
+  16,905 training rows and *bit-identical* feature importances despite
+  different test folds (a dead giveaway: same training data in, same
+  deterministic XGBoost model out, only the test-fold predictions differed).
+  Confirmed this was a bug in the diagnostic script itself, not in
+  `pipeline/quant_model_search.py` — the production harness already has
+  the roll-forward line and was not affected, so trial 10's originally
+  reported numbers above stand as-is.
+- Rebuilding the pooled 22,176-row dataset takes ~45 minutes (no
+  in-process caching across per-row feature/peer-relative SQL lookups) —
+  not a bug, but slow enough that it's now cached to a local pickle
+  (`data/results/_quant_rows_cache.pkl`, gitignored) purely for this
+  diagnostic script's iteration speed.
+
+With the fix in place, the fold sample counts (16,898 / 17,955 / 19,012 /
+20,062 / 21,119) and fold ICs (+0.024 / +0.022 / +0.086 / +0.095 / +0.070)
+closely reproduce the original trial-10 run, confirming this reproduction
+is faithful. The gain-based importances, averaged across the 5 folds:
+
+| feature | avg. importance |
+|---|---|
+| `rsi_7d` | 0.113 |
+| `relative_momentum_10d` | 0.082 |
+| `momentum_3d` | 0.073 |
+| `sma_ratio_5d` | 0.069 |
+| `momentum_1d` | 0.069 |
+| `sma_ratio_10d` | 0.063 |
+| (remaining 10 features) | 0.047-0.059 each |
+
+No single feature dominates — the top feature (`rsi_7d`) accounts for ~11%
+of total gain, against a uniform baseline of 6.25% across 16 features, and
+the rest tails off gradually rather than dropping off a cliff. That's a
+mild point in trial 10's favor: a leaked feature typically shows up as one
+feature overwhelming the rest (well above 50%), which isn't what happened
+here. `rsi_7d`, `momentum_3d`, and `sma_ratio_5d` are the only three
+features that land in the top 6 in **every** one of the 5 folds —
+`relative_momentum_10d` in 4 of 5. That consistency is more evidence for
+"real, if modest, signal spread across correlated short-horizon features"
+than for a single fragile artifact, but it does not clear the mean-IC or
+regime-concentration caveats already listed above — this investigation
+narrows down *what* the model leans on, it doesn't resolve *whether* trial
+10 is a real edge.
+
 **Not acted on, deliberately:** the sealed test block remains untouched
-(step 8). Trial 10 is worth a closer look — e.g., inspecting XGBoost's
-feature importances to see what it's actually using — before any decision
-about whether it's real enough to eventually check against that block.
+(step 8) — this investigation is still descriptive, not a decision to treat
+trial 10 as real.
 
 **Not yet implemented:**
 - Step 3b — swing/long-horizon tracks' own walk-forward validation passes
   for their remaining candidate signals.
-- Feature-importance investigation of trial 10.
 - The long-horizon and swing tracks themselves, and 2b/2c.
+
+### Implemented in the long-horizon validation session (step 3b, partial)
+
+The long-horizon track's three "watch first" candidates — long-horizon
+momentum, the 200-day trend filter, and 52-week high/low proximity — plus
+mean-reversion, added in a second batch after seeing the first three's
+results (see below) — now have their own Section-7-equivalent walk-forward
+validation pass, per step 3b. Low-vol and rotation (small-universe caveat)
+and all eight swing-track candidates remain unvalidated — **step 3b is
+done for these four signals only, not the whole step.**
+
+**Mean-reversion's grid, resolved:** the summary had left this "not yet
+finalized" — De Bondt & Thaler's classic reversal effect uses 3-5yr
+formation *and* 3-5yr test periods, which this ~13.5-year dataset cannot
+support (that pairing would yield only ~1-2 independent samples per ticker
+in the *entire* dataset, nowhere near a usable fold). Decided instead:
+reuse momentum's exact {63,126,252}-day grid, sign-flipped — still squarely
+in "intermediate-to-long-horizon reversal" literature territory, clearly
+distinct from RSI's already-tested short-horizon contrarian read, and
+immediately data-feasible since the sample adequacy was already established
+by momentum's own run at the same grid.
+
+**Architecture:**
+- `prices/labels.py`'s `get_price_52wk_extremes_signal` (new) — trailing
+  252-session high/low proximity, bounded [0, 1] by construction, window
+  includes the reference session itself (matches George & Hwang's own
+  measure). `pipeline/baselines.py`'s `Week52ProximityBaseline` (new) —
+  ternary rule reading that score directly (top third → up, bottom third →
+  down, middle → no call), the fixed [0,1] range used as the tercile split
+  rather than an empirically-fit cutoff. The 200-day trend filter reuses
+  the already-built `SmaRatioBaseline(window_days=200)` as-is — no new
+  signal code needed.
+- `MomentumBaseline` extended with a `deadband` override (previously
+  hardcoded to `config.DEADBAND` internally via
+  `get_price_momentum_signal`'s default) — a next-day-scaled 0.5% flat-zone
+  threshold would never fire at a 252-day lookback, silently always
+  resolving to a direction. `BaselineEvaluator.evaluate` similarly extended
+  with a `deadband` override for the label side.
+- `config.LONG_HORIZON_DEADBAND` (new) — one percentile-matched threshold
+  per horizon (63/126/252 trading days: 6.78% / 10.89% / 21.11%), via
+  `scripts/calibrate_long_horizon_deadband.py`, same methodology as
+  `RELATIVE_RETURN_DEADBAND`/`PEER_RELATIVE_DEADBAND`: the threshold on
+  pooled |return| (22,225 (ticker, date) rows per horizon, train+validation
+  only) that reproduces `DEADBAND`'s ~31.24% flat fraction at that horizon's
+  own return scale.
+- `pipeline/spaced_signal_search.py`'s `SpacedSignalSearch` (new; later
+  renamed from `pipeline/long_horizon_search.py`'s `LongHorizonSignalSearch`
+  once the swing track's session reused the identical mechanism at a
+  different horizon scale — pure rename, no behavior change) —
+  distinct from `SignalSearch`/`QuantModelSearch` in three ways, all driven
+  by this track's 63-252-day horizon (guardrail 1): pools across the Big
+  Seven for sample size (a 252-day non-overlapping window over ~13.5 years
+  gives only ~12 independent samples per ticker); uses non-overlapping,
+  horizon-spaced decision dates, not one row per trading day (Sections
+  4/7/8's methodological note); and uses **no embargo between folds** —
+  these are parameter-free rule baselines with no fitting step, identical
+  in kind to Section 7's original `SignalSearch` (which also had none), so
+  there is no training pool for a fold's label to spill into. Embargo will
+  matter once/if this track gets a fitted combination model later, not for
+  this rule-testing pass. Uses 3 folds (not 5, guardrail 1) and an explicit
+  20-sample-per-fold floor (guardrail 8) — a fold below it is excluded and
+  flagged, not silently averaged in; none were excluded in the actual run.
+- `pipeline/baselines.py`'s `MeanReversionBaseline` (new, second batch) —
+  reuses `get_momentum_signal` (same underlying trailing return as
+  `MomentumBaseline`) and flips the resulting up/down call ("flat" stays
+  "flat"); same `deadband` override, same `LONG_HORIZON_DEADBAND` values,
+  no new calibration needed.
+- `scripts/validate_long_horizon_signals.py` — CLI entrypoint: first batch
+  3 signals x {63,126,252} = **9 trials, locked in advance** (guardrail 3);
+  second batch (mean-reversion) x {63,126,252} = **3 more trials, decided
+  after seeing the first 9's results** — disclosed as a separate,
+  later-decided batch rather than silently folded into "trials locked in
+  advance," per guardrail 3's point that a trial decided after seeing prior
+  results carries a higher multiple-comparisons burden. 12 trials total,
+  scored against raw-direction always-up (the return-based buy-and-hold
+  comparison is deliberately deferred to a second pass, a separate
+  evaluation type).
+
+**Results** (mean / min delta over always-up, across 3 folds each):
+
+| Trial | Signal | Horizon | mean Δ | min Δ |
+|---|---|---|---|---|
+| 1 | long-horizon momentum | 63d | -11.68% | -22.45% |
+| 2 | long-horizon momentum | 126d | -10.63% | -15.87% |
+| 3 | long-horizon momentum | 252d | -17.68% | -24.45% |
+| 4 | 200d trend filter | 63d | -5.44% | -12.13% |
+| 5 | 200d trend filter | 126d | -10.46% | -15.87% |
+| 6 | 200d trend filter | 252d | -17.68% | -24.45% |
+| 7 | 52wk high/low proximity | 63d | -6.42% | -11.97% |
+| 8 | 52wk high/low proximity | 126d | -10.06% | -11.11% |
+| 9 | 52wk high/low proximity | 252d | -15.60% | -22.74% |
+| 10 | mean-reversion (2nd batch) | 63d | -25.68% | -41.18% |
+| 11 | mean-reversion (2nd batch) | 126d | -33.48% | -52.38% |
+| 12 | mean-reversion (2nd batch) | 252d | -39.80% | -57.14% |
+
+**Honest interpretation:** all 12 trials underperform always-up, in every
+fold, at every horizon — not just "no edge," but consistently worse than
+the naive baseline, and severely so for mean-reversion (worst fold:
+-57.14%). Per guardrail 10, an unexpectedly *bad* result gets the same
+bug-hunting scrutiny as an unexpectedly great one, not a pass because it's
+a "loss." Checked before trusting it:
+- **Fold 1 of trials 3 and 6 (momentum@252d, trend-filter@252d) reported
+  bit-identical numbers** (34 samples, same success/always-up rates) — the
+  first flag worth chasing, since an earlier session's identical-output
+  pattern turned out to be a real bug. Here it resolved differently: both
+  signals reduce to "is this stock in a sustained uptrend," which are
+  highly correlated by construction, and with only 34 pooled samples in
+  that fold, 100% agreement between them is plausible on its own. Trial 9
+  (52-week proximity — a genuinely different rule) gives different numbers
+  in that same fold, which is what a real coincidence between two similar
+  signals should look like, not a duplication bug affecting all three.
+- No fold fell below the 20-sample floor; none were excluded, across all 12
+  trials.
+- `always_up_rate` swings from ~39% to ~71% across folds (guardrail 9's
+  regime-concentration check) — expected variability given the sample
+  spans both the 2022 drawdown and the 2023-2024 rally, not a new anomaly.
+- **Mean-reversion's result is exactly what momentum's own trials 1-3
+  predict, not an independent surprise**: reversal directly inverts
+  momentum's up/down calls on the same underlying signal, so if momentum
+  underperformed by betting *with* the dominant trend (trials 1-3), betting
+  *against* it via reversal should underperform even more — which is
+  precisely what trials 10-12 show (consistently worse than trials 1-3 at
+  every matching horizon). A result mechanically implied by an already-
+  checked prior result is a weaker red flag than an unrelated coincidence
+  would be.
+
+Best-supported reading: this is a real, if unflattering, empirical result
+for this specific sample. The Big Seven's 2012-2024 span is an unusually
+strong secular bull run for mega-cap tech; in that regime, "always predict
+up" is an exceptionally hard baseline precisely *because* any rule that
+ever calls "down" (on a real pullback, of which trend-following,
+52-week-proximity, and especially reversal rules will correctly flag some)
+gets punished when the trend reasserts itself afterward. That is a
+mechanism, not just a null result, and one consistent with this project's
+repeated finding (phases 1 and 2a alike) that beating always-up on the Big
+Seven is a high bar.
+
+**Not acted on, deliberately:** the sealed test block remains untouched;
+no candidate here cleared the bar, so there's nothing to check against it.
+
+**Not yet implemented:** low-vol, long-horizon
+rotation, all eight swing-track candidates, and the swing track's own feature
+builder (blocked on its own signals validating first, per step 3b — done,
+see the swing validation session below). The long-horizon feature builder
+was attempted next (see below) and closed as not viable with this data,
+not left blocked.
+
+### Attempted: the long-horizon feature builder + regularized model
+
+Following the next-day track's own precedent (`QuantFeatureBuilder` was
+built and fed to a regularized model despite zero individual rule beating
+always-up standalone), a long-horizon feature builder and model-search
+pass was attempted next — using the four validated signals as an 8-feature
+vector (momentum x3, the 200d trend filter, 52-week proximity,
++3 exploratory volatility features), 4 target variants (raw/peer-relative
+direction and return) x 2 models x 3 horizons = 24 trials. **Conclusion:
+not viable with this data — every one of the 24 trials was excluded by
+the sample floor, at every horizon.** Reported honestly as a real finding
+about this approach's limits, not a failure to find something.
+
+**Architecture:**
+- `pipeline/long_horizon_features.py`'s `LongHorizonFeatureBuilder` (new)
+  — the 8-feature vector described above, fixed across all three target
+  horizons (lets a regularized model test cross-horizon hypotheses the
+  rule-based pass never tried, e.g. does `momentum_63d` predict the
+  252-day return — matching guardrail 4). No cross-sectional/rotation
+  feature (still unvalidated, deferred).
+- `pipeline/long_horizon_dataset.py`'s `LongHorizonDatasetBuilder` (new)
+  — pairs features with raw/peer-relative direction and return labels per
+  horizon. Needed its own recalibrated peer-relative deadband
+  (`config.LONG_HORIZON_PEER_RELATIVE_DEADBAND`, via
+  `scripts/calibrate_long_horizon_peer_relative_deadband.py`) — reusing
+  either `PEER_RELATIVE_DEADBAND` (next-day-scaled) or
+  `LONG_HORIZON_DEADBAND` (calibrated on raw return, not peer-relative)
+  would have repeated the exact scale mismatch `LONG_HORIZON_DEADBAND`
+  itself was built to fix.
+- `pipeline/quant_model_search.py`'s `QuantModelSearch` reused as-is for
+  the walk-forward/embargo mechanics (already horizon-agnostic by design),
+  extended with a `min_samples_per_fold` floor it didn't have before
+  (guardrail 8) — see the two real bugs below, both found on real
+  end-to-end runs, not in advance.
+- `scripts/train_long_horizon_model.py` — CLI entrypoint, 2 folds (not the
+  rule-based pass's 3 or next-day's 5, since embargo=252 over a ~750-day
+  validation span needs bigger folds than 3 would give).
+
+**Two real bugs found and fixed, in sequence, each via an end-to-end run
+— not caught in advance, and each essential to trust the next:**
+1. **Non-overlapping spacing, missing on the first run.**
+   `LongHorizonDatasetBuilder` originally built one row per (ticker,
+   trading day). At a 252-day horizon, adjacent daily rows for the same
+   ticker have labels overlapping ~98% (251 of 252 days shared) — not
+   leakage in the temporal sense, but adjacent rows are near-duplicates,
+   not independent observations, which massively inflates an ML model's
+   apparent skill. Caught via an implausibly strong, horizon-scaling first
+   result (classification delta climbing from +10-14% at 63d to **+38-46%**
+   at 252d; IC climbing from ~0.15 to **~0.4-0.5** — both far past the
+   >0.10 IC / qualitative "hunt for a bug" flags in Section 5's own bar).
+   Fixed by giving `LongHorizonDatasetBuilder.build_many` the same non-
+   overlapping, horizon-spaced dates `SpacedSignalSearch`'s rule-based pass
+   already used (Sections 4/7/8's methodological note) — this dataset
+   builder just hadn't carried that fix over the first time. Also required
+   correcting `embargo_days` from `horizon_days` to `1`, since embargo now
+   counts *spaced windows*, not trading days.
+2. **The sample floor counted rows, not independent dates.** After fixing
+   (1), most trials' numbers dropped to a more plausible range (e.g. 63d
+   IC ~0.09), but three multi-fold combinations still cleared the 20-*row*
+   floor while covering as few as 1-3 *distinct dates* per fold (a fold
+   with 21 rows can be just 3 dates x 7 tickers — and same-date rows
+   aren't independent: they share market-wide movement, and peer-relative
+   deviations across the pool are constrained to sum to zero each date).
+   Fixed by changing `QuantModelSearch`'s floor to check
+   `decision_date_count` (added to every fold's metrics) instead of
+   `sample_count` — a fix that also protects the swing track's own future
+   model-search step from the same mistake, not just long-horizon's.
+
+**Final result, after both fixes:** at horizon 63/126/252, the two folds
+cover only 6/6, 3/3, and 2/1 distinct dates respectively — all excluded by
+the 20-distinct-date floor. Every one of the 24 trials reports "no usable
+folds." This is not a tooling failure; it is what guardrail 8 already
+anticipated ("a 252-day horizon over ~13.5 years yields few truly
+independent samples per ticker") turning out to bind at *every* horizon in
+this grid, not just the longest — pooling across 7 correlated tickers
+doesn't rescue an ML-fitting step the way it did for the rule-based pass,
+because the pooled units themselves aren't independent of each other on a
+shared date.
+
+**Not acted on, deliberately:** the sealed test block remains untouched —
+there is no candidate here to check against it.
+
+**Not yet implemented / left open:** a broader ticker universe would very
+likely resolve this (hundreds of names, not 7, is what cross-sectional
+long-horizon research typically requires — the same small-universe caveat
+already flagged for low-vol and rotation), but sourcing and validating one
+is out of scope for this session. The long-horizon feature-builder
+approach, as scoped here, is considered closed, not paused.
+
+*Note, added in the swing feature-builder session below: the "broader
+universe would resolve this" framing above is imprecise — the sample floor
+counts distinct dates per fold, not rows, so more tickers alone wouldn't
+have increased the date count that actually binds here. What would
+resolve it is either more calendar time or a genuinely different,
+cross-sectional (ranking/rotation) evaluation design, not a bigger version
+of this same per-ticker design. Left as-is for now per direction — worth
+fixing whenever the universe-expansion question is revisited, not before.*
+
+### Implemented: the swing feature builder + regularized model
+
+Applying both of the long-horizon session's fixes from the start this
+time, not retrofitted: non-overlapping horizon-spaced dates built into
+`SwingDatasetBuilder.build_many` from its first version, and reusing
+`QuantModelSearch`'s already-corrected distinct-date sample floor. Same
+structure as the long-horizon attempt — 4 target variants x 2 models x 3
+horizons = 24 trials — using the swing track's six validated signals as a
+15-feature vector.
+
+**Architecture:**
+- `pipeline/swing_features.py`'s `SwingFeatureBuilder` (new) — 15
+  continuous features: `momentum_{5,10,20}d`; `ma_ratio_10_20`/
+  `ma_ratio_20_50` (fixed pairs, matching how the crossover rule was
+  actually validated); `macd_histogram_ratio` (fixed 12/26/9); the volume-
+  confirmed-breakout signal split into its two continuous ingredients,
+  `extremes_proximity_{5,10,20}d` and `volume_ratio_{5,10,20}d`, rather
+  than the rule's hard gate — a regularized model can learn its own
+  threshold/interaction; `volatility_{5,10,20}d`, exploratory (the
+  validated squeeze signal only tested volatility as a *gate*, not as a
+  standalone directional feature, same status as long-horizon's own
+  volatility features). No separate reversal or cross-sectional feature,
+  same reasoning as the long-horizon builder.
+- `pipeline/swing_dataset.py`'s `SwingDatasetBuilder` (new) — needed its
+  own recalibrated peer-relative deadband, `config.SWING_PEER_RELATIVE_DEADBAND`
+  (via `scripts/calibrate_swing_peer_relative_deadband.py`) — the third
+  time this exact recalibration has been necessary (next-day, long-
+  horizon, now swing), each at its own scale.
+- `scripts/train_swing_model.py` — 3 folds (between long-horizon's 2 and
+  next-day's 5, decided before running since swing's date counts are
+  healthier than long-horizon's but not as healthy as next-day's daily-row
+  design) — 24 trials, locked in advance.
+
+**Result — no bugs found this time, and no edge either:**
+
+| Horizon | Validation dates/fold | Status |
+|---|---|---|
+| 5d | 50 | All 8 trials ran |
+| 10d | 25 | All 8 trials ran |
+| 20d | 12-13 | **All 8 trials excluded** (below the 20-date floor, anticipated in advance) |
+
+Of the 16 trials that ran (5d, 10d), **not one clears the success bar** —
+every single trial's worst-case fold is negative (min delta from -2.3% to
+-6.1%; min IC from -0.04 to essentially 0.0). Mean-case numbers are mostly
+modest and unremarkable (IC 0.01-0.09), with ordinary fold-to-fold noise
+(e.g. one trial's three folds: +0.08, +0.19, -0.01) rather than the
+long-horizon session's suspicious monotonic climb — checked specifically
+for that shape, since it's what caught the previous bug, and it isn't
+present here. This is a clean, legitimate null result, not a tooling
+failure to chase further.
+
+**Not acted on, deliberately:** the sealed test block remains untouched —
+no candidate here cleared the bar.
+
+**Not yet implemented / left open:** cross-sectional rotation (deferred,
+both tracks), swing-window sentiment (needs the `SentimentAggregator`
+half-life fix), and whether a broader ticker universe or finer horizon
+grid would change 20d's outcome — not pursued here, consistent with this
+session's own scope.
+
+### Implemented: the long-horizon buy-and-hold benchmark
+
+The long-horizon track's deferred return-based baseline (Section 8's
+"Buy-and-hold, as an explicit return-based baseline") is now computed.
+Distinct in kind from every other result in this project so far: it makes
+no prediction and needs no walk-forward folds — it's the passive
+benchmark every signal in this track has to justify beating in actual
+compounded return, not classification accuracy (Section 8's own
+motivation: a strategy can have a higher hit-rate than always-up yet still
+underperform buy-and-hold's real return).
+
+**Architecture:** `scripts/compute_long_horizon_buy_and_hold.py` — pure,
+independently-tested `compute_cagr`/`compute_sharpe`/`compute_daily_returns`
+functions (hand-checkable cases: exact doubling → 100% CAGR, flat price →
+0%, zero-variance returns → `None` for Sharpe, not a divide-by-zero crash),
+computed per ticker and pooled (equal-weight, daily-rebalanced average of
+the seven tickers' own daily returns — the simplest standard convention).
+Scope is `PHASE2_DATE_BLOCKS`' validation span only (2022-01-01 to
+2024-12-31) — the same out-of-sample window every walk-forward result in
+this track was actually graded against, not the full train+validation
+history buy-and-hold could technically span. Risk-free rate simplified to
+0% (flagged explicitly: 2022-2024's actual risk-free rate was meaningfully
+positive, so this somewhat overstates the Sharpe numbers below — a
+fairness-of-comparison caveat, not a leakage concern).
+
+**Results** (2022-01-01 to 2024-12-31):
+
+| Ticker | CAGR | Sharpe |
+|---|---|---|
+| AAPL | +11.89% | 0.550 |
+| MSFT | +8.96% | 0.449 |
+| NVDA | +65.11% | 1.181 |
+| GOOGL | +9.48% | 0.441 |
+| AMZN | +8.84% | 0.413 |
+| META | +20.31% | 0.628 |
+| TSLA | +0.33% | 0.310 |
+| **Pooled (equal-weight)** | **+21.49%** | **0.768** |
+
+**Honest interpretation:** both the pooled CAGR and Sharpe sit well above
+the "realistic long-run U.S. equity" reference figures (~7-10% CAGR,
+~0.4-0.5 Sharpe) that guardrail 7's bar flags as suspicious — but
+correctly so, and not a red flag here: buy-and-hold makes no prediction,
+so there's no model or signal to distrust, just a literal description of
+how strong the passive alternative actually was. This is the same
+mega-cap-rally explanation already used to interpret every other
+long-horizon result in this session, now made concrete: NVDA's AI-driven
+run (+65% CAGR, Sharpe 1.18) anchors the pooled number, while TSLA's near-
+zero net CAGR (+0.33%, reflecting its 2022 crash and 2023-2024 round trip)
+shows the dispersion wasn't uniform across the pool. Combined with every
+prior result in this track, the fuller picture is: not only did no tested
+signal beat "always predict up," the passive alternative anyone could have
+taken instead (simply holding the pool) comfortably outperformed all of
+them too — the honest bottom line for this track's edge-finding work,
+now backed by an actual return figure, not just a hit-rate comparison.
+
+**Not acted on, deliberately:** the sealed test block remains untouched —
+this is a benchmark computation, not a signal evaluation with anything to
+check against it.
 
 ---
 
@@ -467,16 +946,43 @@ was locked in advance, before results came in.
    Per guardrail 4 (Section 9), this full candidate bank is fed to
    regularized models (L1 logistic regression / XGBoost) for selection —
    not manually tested feature-by-feature against baseline.
-3b. **Still open, not done.** Before the swing and long-horizon tracks get
+3b. **Partially done.** Before the swing and long-horizon tracks get
    their own feature builders, each needs its own Section-7-equivalent
    walk-forward validation pass — running `SignalSearch` (or its
    purge/embargo-capable successor, guardrail 1) against that track's own
    horizon, for whichever of that track's candidate signals don't already
-   have a validated window. The long-horizon track's momentum/mean-reversion
-   hypothesis already has this; nothing else in either track does — 52-week
-   high/low, the 200-day trend filter, low-vol, and long-horizon rotation,
-   and all eight of the swing track's candidates, are still proposed
+   have a validated window. **Done for four long-horizon candidates** —
+   momentum, 52-week high/low, the 200-day trend filter, and mean-reversion
+   (whose grid, previously unfinalized, was resolved to reuse momentum's
+   own {63,126,252} grid sign-flipped — De Bondt & Thaler's classic 3-5yr
+   window isn't supportable by this ~13.5-year dataset) — via
+   `SpacedSignalSearch` (see Section 7's new subsection); all 12 trials
+   underperformed always-up, consistently, at every horizon tested. **Done
+   for six swing candidates** — swing momentum, short-term reversal,
+   moving-average crossover (both 10d/20d and 20d/50d pairs), MACD,
+   volume-confirmed breakout, and volatility squeeze (the last two needed
+   new code; volatility squeeze also needed a direction rule invented,
+   since the pure literature claim doesn't specify one) — same
+   `SpacedSignalSearch`, 5 folds instead of 3; all 21 trials also
+   underperformed always-up. **Still open**: the long-horizon track's
+   low-vol candidate; cross-sectional rotation in *both* tracks (needs a
+   genuinely different rank/select/portfolio-return evaluation, deferred
+   to its own session rather than forced into the per-ticker harness); and
+   swing-window sentiment (needs a code fix first) — still proposed
    windows, not validated ones.
+
+   The long-horizon feature builder + regularized model (the next step
+   after this one, mirroring next-day's own progression) was **attempted
+   and closed as not viable**: after fixing two real bugs (missing non-
+   overlapping spacing, then a sample floor that counted rows instead of
+   independent dates), every one of 24 trials at every horizon covers only
+   1-6 distinct validation dates per fold — nowhere near enough to trust,
+   even pooled across all seven tickers (see Section 7's new subsection).
+   The swing track's own feature builder **is now also done** — applying
+   both fixes from the start rather than retrofitting them, 24 more
+   trials, 20d excluded by the sample floor as anticipated, and none of
+   the remaining 16 (5d/10d) trials clear the success bar (see Section 7's
+   newest subsection). No bugs found this time; a clean null result.
 4. ~~Build `pipeline/quant_dataset.py`~~ **Done** — produces all six
    labeled target variants (raw direction/return, peer-relative
    direction/return, overnight/intraday return) per (ticker, date), pooled
@@ -564,11 +1070,12 @@ horizon matched to each one's own documented mechanism, decided from the
 literature before running anything, not fit to this data. It proceeds
 independently of, not instead of, steps 1-8.
 
-**Before any signal below except momentum/mean-reversion gets a feature
-builder, it needs its own Section-7-equivalent walk-forward validation
-pass against this track's own horizon** (Section 8, step 3b) — none of
-the windows below except momentum/mean-reversion's are validated yet, only
-proposed.
+**Before any signal below except momentum/mean-reversion/52-week high-low/
+the 200-day trend filter gets a feature builder, it needs its own
+Section-7-equivalent walk-forward validation pass against this track's own
+horizon** (Section 8, step 3b) — those four now have this (Section 7's new
+subsection; all underperformed always-up); low-vol and rotation below are
+still proposed, not validated.
 
 **Candidate signals for this track**, grounded in data already on hand
 unless noted:
@@ -582,7 +1089,13 @@ unless noted:
   under- or out-performed over a long lookback is hypothesized to partially
   reverse over a similarly long subsequent horizon — a distinct mechanism
   from RSI's already-tested short-horizon contrarian reading, not a
-  re-statement of it.
+  re-statement of it. **Grid resolved and validated** (Section 7's new
+  subsection): reuses momentum's own {63,126,252}-day grid, sign-flipped —
+  the classic De Bondt & Thaler 3-5yr/3-5yr window isn't supportable by
+  this ~13.5-year dataset (would leave ~1-2 independent samples per ticker
+  in the entire dataset). Underperformed always-up more severely than
+  momentum itself, consistent with directly inverting momentum's calls
+  against an already-established dominant uptrend.
 - **52-week high/low proximity** — a distinct, well-documented anomaly
   (George & Hwang, 2004): stocks trading near their 52-week high tend to
   keep outperforming, driven by anchoring bias rather than the
@@ -684,11 +1197,15 @@ as to price. Same methodological wrinkle as the long-horizon track
 (Sections 4-5), just milder: spaced/non-overlapping fold sampling and a
 horizon-matched baseline/deadband.
 
-**None of this track's candidate signals have a validated window yet** —
-every one below needs its own Section-7-equivalent walk-forward pass
-against the swing horizon before it gets a feature builder (Section 8,
-step 3b). Unlike the long-horizon track, nothing here has this done
-already.
+**Validated so far**: swing momentum, short-term reversal,
+moving-average crossover, MACD, volume-confirmed breakout, and volatility
+squeeze (Section 7's new subsection; all 21 trials underperformed
+always-up). **Still proposed, not validated**: cross-sectional rotation
+(needs its own portfolio-evaluation session, not a fit into this per-
+ticker harness) and swing-window sentiment (needs a code fix first, see
+below) — each still needs its own Section-7-equivalent walk-forward pass,
+or in rotation's case a different evaluation entirely, before it gets a
+feature builder (Section 8, step 3b).
 
 **Candidate signals for this track**, grounded in data already on hand
 unless noted:
@@ -705,13 +1222,27 @@ unless noted:
   classic swing-trading system; a two-line extension of the already-built
   `SmaRatioBaseline`.
 - **MACD** — standard 12/26/9-day EMA parameterization is inherently
-  swing-scale, not next-day or long-horizon.
+  swing-scale, not next-day or long-horizon. **Validated** (Section 7's
+  new subsection): needed genuinely new EMA-computation code
+  (`get_price_macd_signal`/`_ema_series`, no EMA existed anywhere in this
+  project before), the only signal in this track that did.
+  Underperformed always-up, same as everything else tested.
 - **Volatility squeeze/breakout** — a contraction in realized volatility or
   Bollinger-band width often precedes an expansion move over the following
-  days-to-weeks.
+  days-to-weeks. **Validated** (Section 7's new subsection): the pure
+  literature claim doesn't specify a direction on its own — resolved by
+  gating on volatility contraction (current window below its own 3x-longer
+  trailing baseline) and reading direction from the same window's
+  momentum, an explicit design decision, not an assumption. Underperformed
+  always-up.
 - **Volume-confirmed breakout** — price clearing a recent N-day high/low,
   confirmed by above-average volume (now buildable since `volume` was
-  added to `price_bars`).
+  added to `price_bars`). **Validated** (Section 7's new subsection):
+  reuses `get_52wk_extremes_signal` (generalized to any window) for a
+  literal new-extreme reading plus `get_volume_ratio_signal` for
+  confirmation — no new `prices/labels.py` code needed. Underperformed
+  always-up, thinnest samples of the six signals tested (still cleared the
+  floor).
 - **Cross-sectional relative-strength rotation** — ranks the Big Seven by
   trailing swing-window momentum, rotating into the top-ranked name(s);
   turns the already-planned `relative_momentum_10d` feature into an actual
@@ -753,6 +1284,166 @@ moving-average crossover, and swing-window sentiment — prioritized because
 three are direct re-parameterizations of infrastructure already built and
 tested, and swing-window sentiment most directly answers the question this
 track exists to answer.
+
+### Implemented in the swing validation session (step 3b, partial)
+
+All six price-based swing candidates now have their own walk-forward
+validation pass, across two batches: the three "watch first" candidates —
+swing momentum, short-term reversal, and moving-average crossover (both
+classic pairs, 10d/20d and 20d/50d) — plus MACD, volume-confirmed
+breakout, and volatility squeeze, added in a second batch after seeing the
+first batch's results. **Cross-sectional rotation and swing-window
+sentiment are deliberately excluded from both batches**: rotation ranks
+all seven tickers and picks the top performer(s), a portfolio-selection
+task that needs a genuinely different evaluation type (rank + select +
+measure portfolio return vs. pool average), not a baseline that fits the
+existing per-ticker up/down harness — deferred to its own session, same
+reasoning as the long-horizon track's rotation candidate (both also carry
+the same small-universe caveat). Sentiment needs `SentimentAggregator`'s
+recency half-life fixed first (hardcoded for phase 1's 2-day window) plus
+its own scope decision (sentiment data likely only covers AAPL, not the
+pooled Big Seven) — a different kind of change from this pass's pure
+price-rule sweep, left for its own session.
+
+**Two candidates needed a design decision the summary hadn't resolved**:
+- **Volatility squeeze/breakout**: the literature's claim (a volatility
+  contraction precedes an expansion move) doesn't specify a *direction* on
+  its own — squeezes resolve either way. Resolved: the squeeze condition
+  (current short-window realized volatility below its own longer trailing
+  baseline) gates *whether* to call at all; direction comes from the same
+  window's own momentum sign — mirrors how real systems like the TTM
+  Squeeze pair a volatility gate with a momentum oscillator for direction,
+  made explicit in `VolatilitySqueezeBaseline`'s docstring rather than
+  silently assumed.
+- **Cross-sectional rotation**: resolved by deferral, not implementation
+  (see above) — the right call given it's also a small-universe-caveated
+  candidate, not worth building a new evaluation harness for in this pass.
+
+**Architecture:**
+- `pipeline/baselines.py`'s `MovingAverageCrossoverBaseline` (new) — the
+  only genuinely new signal this pass needed: fast-SMA-vs-slow-SMA
+  crossover, distinct from `SmaRatioBaseline`'s single-line price-vs-SMA
+  reading. Reads both SMAs via the already-built `get_sma_ratio_signal`
+  (deadband=0.0, only its `sma` value is used) rather than new
+  `prices/labels.py` code. Its own internal flat-call deadband is left at
+  `config.DEADBAND`'s default, unrecalibrated — same reasoning as the
+  long-horizon track's 200-day trend filter: the up/down crossover call is
+  the actual hypothesis, "flat" is a rare secondary edge case.
+- Swing momentum and short-term reversal reuse `MomentumBaseline`/
+  `MeanReversionBaseline` as-is, just at this track's grid — short-term
+  reversal is mechanically the *same* signal as the long-horizon track's
+  mean-reversion, only the horizon differs, so no new baseline code was
+  needed for it either.
+- `config.SWING_DEADBAND` (new) — one percentile-matched threshold per
+  horizon (5/10/20 trading days: 1.52% / 2.22% / 3.34%), via
+  `scripts/calibrate_swing_deadband.py`, same methodology as
+  `LONG_HORIZON_DEADBAND`.
+- `pipeline/spaced_signal_search.py`'s `SpacedSignalSearch` (renamed from
+  `LongHorizonSignalSearch`, pure rename, no behavior change) reused
+  directly for this track — pooled across the Big Seven, non-overlapping
+  horizon-spaced dates, no embargo (same reasoning as the long-horizon
+  track: no fitting step, no training pool for a label to spill into).
+  Uses **5 folds, not the long-horizon track's 3** — swing's much
+  healthier sample counts (~635 pooled windows/ticker at horizon=5) don't
+  need the same reduction guardrail 1 required for long-horizon's ~12.
+- `prices/labels.py`'s `get_price_macd_signal` + `_ema_series` (new) — the
+  only genuinely new *price-history* code either batch needed: standard
+  12/26/9-day EMA parameterization, with a much longer lookback buffer
+  than every other signal in this module (4x the slow period, plus the
+  signal period) since EMAs are seeded by a simple average and converge
+  recursively, so a short buffer leaves real burn-in error. Returns a
+  scale-free `histogram_ratio` (normalized by the slow EMA), not the raw
+  price-unit histogram, for the same reason `MovingAverageCrossoverBaseline`
+  normalized its own ratio.
+- `pipeline/baselines.py`'s `MacdBaseline`, `VolumeConfirmedBreakoutBaseline`,
+  `VolatilitySqueezeBaseline` (new, batch 2). The latter two need no new
+  `prices/labels.py` code: `VolumeConfirmedBreakoutBaseline` reuses
+  `get_52wk_extremes_signal` (already parameterized by `window_days`
+  despite the "52wk" name) for a literal new-high/low reading
+  (`proximity == 1.0`/`0.0`, not just "near" the extreme) plus
+  `get_volume_ratio_signal` for confirmation (`ratio > 0`, the simplest
+  reading of "above average," no arbitrary multiplier); `VolatilitySqueezeBaseline`
+  reuses `get_volatility_signal` (current window vs. a baseline window
+  3x as long) as a gate and `get_momentum_signal` for direction.
+  `MovingAverageCrossoverBaseline` (batch 1) — fast-SMA-vs-slow-SMA
+  crossover, distinct from `SmaRatioBaseline`'s single-line price-vs-SMA
+  reading, reading both SMAs via the already-built `get_sma_ratio_signal`
+  (deadband=0.0, only its `sma` value used).
+- Swing momentum and short-term reversal (batch 1) reuse `MomentumBaseline`/
+  `MeanReversionBaseline` as-is, just at this track's grid — short-term
+  reversal is mechanically the *same* signal as the long-horizon track's
+  mean-reversion, only the horizon differs, so no new baseline code was
+  needed for it either.
+- `config.SWING_DEADBAND` (new) — one percentile-matched threshold per
+  horizon (5/10/20 trading days: 1.52% / 2.22% / 3.34%), via
+  `scripts/calibrate_swing_deadband.py`, same methodology as
+  `LONG_HORIZON_DEADBAND`. Reused as-is for both batches — no new
+  calibration needed for MACD/breakout/squeeze.
+- `pipeline/spaced_signal_search.py`'s `SpacedSignalSearch` (renamed from
+  `LongHorizonSignalSearch`, pure rename, no behavior change) reused
+  directly for this track — pooled across the Big Seven, non-overlapping
+  horizon-spaced dates, no embargo (same reasoning as the long-horizon
+  track: no fitting step, no training pool for a label to spill into).
+  Uses **5 folds, not the long-horizon track's 3** — swing's much
+  healthier sample counts (~635 pooled windows/ticker at horizon=5) don't
+  need the same reduction guardrail 1 required for long-horizon's ~12.
+- `scripts/validate_swing_signals.py` — CLI entrypoint: batch 1 (4 signal
+  variants x {5,10,20}) = **12 trials, locked in advance** (guardrail 3);
+  batch 2 (3 more signals x {5,10,20}) = **9 more trials, decided after
+  seeing batch 1's results** — disclosed as a separate, later-decided
+  batch, per guardrail 3's point that a trial decided after seeing prior
+  results carries a higher multiple-comparisons burden. 21 trials total,
+  scored against raw-direction always-up.
+
+**Results** (mean / min delta over always-up, across 5 folds each):
+
+| Trial | Signal | Horizon | mean Δ | min Δ |
+|---|---|---|---|---|
+| 1 | swing momentum | 5d | -5.91% | -8.66% |
+| 2 | swing momentum | 10d | -8.90% | -14.06% |
+| 3 | swing momentum | 20d | -11.74% | -19.20% |
+| 4 | short-term reversal | 5d | -5.93% | -11.92% |
+| 5 | short-term reversal | 10d | -7.54% | -12.02% |
+| 6 | short-term reversal | 20d | -13.38% | -17.05% |
+| 7 | MA crossover 10d/20d | 5d | -5.39% | -8.66% |
+| 8 | MA crossover 10d/20d | 10d | -7.53% | -10.66% |
+| 9 | MA crossover 10d/20d | 20d | -11.37% | -17.41% |
+| 10 | MA crossover 20d/50d | 5d | -4.67% | -6.52% |
+| 11 | MA crossover 20d/50d | 10d | -6.53% | -8.93% |
+| 12 | MA crossover 20d/50d | 20d | -7.97% | -12.50% |
+| 13 | MACD (2nd batch) | 5d | -6.01% | -10.12% |
+| 14 | MACD (2nd batch) | 10d | -8.50% | -14.06% |
+| 15 | MACD (2nd batch) | 20d | -12.65% | -22.77% |
+| 16 | volume-confirmed breakout (2nd batch) | 5d | -9.65% | -14.75% |
+| 17 | volume-confirmed breakout (2nd batch) | 10d | -6.63% | -16.37% |
+| 18 | volume-confirmed breakout (2nd batch) | 20d | -10.83% | -28.25% |
+| 19 | volatility squeeze (2nd batch) | 5d | -6.51% | -7.72% |
+| 20 | volatility squeeze (2nd batch) | 10d | -8.50% | -10.65% |
+| 21 | volatility squeeze (2nd batch) | 20d | -8.75% | -15.09% |
+
+**Honest interpretation:** all 21 trials underperform always-up, in every
+fold, at every horizon — the same pattern as the long-horizon track's 12
+trials and every other trial in this project, just milder in magnitude
+than long-horizon (worst fold here: -28.25%, vs. long-horizon's -57.14%).
+No fold fell below the 20-sample floor; none were excluded, across all 21
+trials (volume-confirmed breakout at horizon=20 got thinnest, 24-44 pooled
+samples/fold, due to its two abstain conditions — a literal new extreme
+*and* volume confirmation — but still cleared the floor). Values are
+smoothly varying across the grid with no suspicious exact-duplicate pairs
+in either batch, so there's no specific bug-hunting finding to report
+beyond the long-horizon session's — but the *shape* of the result is now
+identical across every quant track and every signal family tested in this
+project: beating always-up on the Big Seven's 2012-2024 span is a
+consistently high bar, holding at the swing horizon for six different
+signal mechanisms just as it did at next-day and long-horizon.
+
+**Not acted on, deliberately:** the sealed test block remains untouched;
+no candidate here cleared the bar, so there's nothing to check against it.
+
+**Not yet implemented:** cross-sectional rotation (swing and long-horizon
+both — needs its own portfolio-evaluation session), long-horizon low-vol,
+and swing-window sentiment (needs the half-life fix + scope decision
+above).
 
 ---
 
@@ -827,7 +1518,9 @@ from here forward, not optional per-track judgment calls:
    is itself an uncounted trial (see guardrail 3).
 6. **Each track needs its own numeric, pre-registered success bar**, written
    down before that track is run — not "same standard as before" by
-   reference. Swing and long-horizon don't have this made explicit yet.
+   reference. **Done for both** (Section 5): long-horizon and swing each
+   have their own classification/regression bars, decided before either
+   track's feature builder or regularized model gets built, not after.
 7. **Realistic-expectation calibration extends to return-based metrics,
    not just hit-rate.** ~52-56% directional accuracy remains the ceiling for
    classification targets; for long-horizon's buy-and-hold comparison, a

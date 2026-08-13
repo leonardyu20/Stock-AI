@@ -115,6 +115,100 @@ def _resolve_reference_session_index(session_dates, T_mkt):
     return None
 
 
+def _ema_series(values, period):
+    """Exponential moving average series, seeded by a simple average of the
+    first `period` values (index period-1), then the standard recursive EMA
+    formula (EMA[i] = value[i]*k + EMA[i-1]*(1-k), k = 2/(period+1)) for
+    every value after. Returns a list the same length as `values`, with
+    None for indices before the seed (undefined)."""
+    k = 2.0 / (period + 1)
+    result = [None] * len(values)
+    if len(values) < period:
+        return result
+    result[period - 1] = sum(values[:period]) / period
+    for i in range(period, len(values)):
+        result[i] = values[i] * k + result[i - 1] * (1 - k)
+    return result
+
+
+def get_price_macd_signal(ticker, T, fast=12, slow=26, signal=9, cache_path=PRICE_CACHE_PATH):
+    """Compute a MACD (Moving Average Convergence Divergence) signal over
+    the reference session's trailing history -- the standard swing-scale
+    technical indicator, at its standard 12/26/9-day EMA parameterization
+    (swing track, phase_2_summary.md Section 8, step 3b).
+
+    macd_line = EMA(fast) - EMA(slow) of daily closes; signal_line =
+    EMA(signal) of the macd_line series itself. Direction is left to the
+    caller (see pipeline.baselines.MacdBaseline): macd_line above
+    signal_line is the standard bullish reading, below is bearish -- same
+    crossover framing as get_price_sma_ratio_signal-based crossovers, just
+    using exponential rather than simple moving averages.
+
+    Returns histogram_ratio = (macd_line - signal_line) / slow_ema, a
+    scale-free normalization comparable across differently-priced tickers
+    -- same reasoning as MovingAverageCrossoverBaseline's fast_sma/slow_sma
+    ratio -- rather than the raw (price-unit) histogram.
+
+    Uses a much longer lookback buffer than get_price_sma_ratio_signal et
+    al. (4x the slow period, plus the signal period): EMAs are seeded here
+    by a simple average over their first `period` values and then converge
+    recursively, so too short a lookback leaves real burn-in error in the
+    seed. Not rigorously bias-free, but a documented, reasonable
+    simplification, consistent with this project's existing preference for
+    simple technical-indicator approximations (e.g. get_price_rsi_signal's
+    non-Wilder-smoothed averaging).
+
+    Leakage-safe by the same settled-session logic as every other signal
+    in this module: only uses sessions whose close has actually passed as
+    of T.
+    """
+    T_mkt = _to_market_dt(T)
+    buffer_sessions = slow * 4 + signal
+
+    start_date = (T_mkt - timedelta(days=15 + buffer_sessions * 2)).date()
+    end_date = T_mkt.date()
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    frame = frame[[_to_utc_dt(_session_close_dt(d)) <= now for d in frame.index]]
+    if frame.empty:
+        return None
+
+    dates = list(frame.index)
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
+    if ref_idx is None or ref_idx < buffer_sessions - 1:
+        return None
+
+    closes = [float(frame.iloc[i]["Close"]) for i in range(0, ref_idx + 1)]
+    fast_ema = _ema_series(closes, fast)
+    slow_ema = _ema_series(closes, slow)
+
+    macd_values = [f - s for f, s in zip(fast_ema, slow_ema) if f is not None and s is not None]
+    if len(macd_values) < signal:
+        return None
+    signal_series = _ema_series(macd_values, signal)
+
+    macd_value = macd_values[-1]
+    signal_value = signal_series[-1]
+    ref_slow_ema = slow_ema[ref_idx]
+    if signal_value is None or ref_slow_ema in (None, 0):
+        return None
+
+    ref_date = dates[ref_idx]
+    histogram_ratio = (macd_value - signal_value) / ref_slow_ema
+
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "macd": macd_value,
+        "signal_line": signal_value,
+        "histogram_ratio": histogram_ratio,
+    }
+
+
 def get_price_momentum_signal(ticker, T, lookback_days=3, deadband=config.DEADBAND, cache_path=PRICE_CACHE_PATH):
     """Compute a simple momentum signal from the prior N trading sessions.
 
@@ -386,6 +480,66 @@ def get_price_volume_ratio_signal(ticker, T, window_days=20, cache_path=PRICE_CA
         "reference_volume": ref_volume,
         "average_volume": average_volume,
         "ratio": ratio,
+    }
+
+
+def get_price_52wk_extremes_signal(ticker, T, window_days=252, cache_path=PRICE_CACHE_PATH):
+    """Compute proximity to the reference session's trailing N-session
+    high/low (the "52-week high/low" anomaly, George & Hwang 2004, for the
+    long-horizon track -- phase_2_summary.md Section 8, step 3b).
+
+    proximity = (reference_close - window_low) / (window_high - window_low),
+    naturally bounded in [0, 1]: 1.0 means the reference session closed
+    exactly at its own trailing window high, 0.0 exactly at its low. The
+    window's high/low include the reference session itself, matching
+    George & Hwang's own "price as a fraction of 52-week high" measure, not
+    excluding the current session. Direction is left to the caller (see
+    pipeline.baselines.Week52ProximityBaseline) -- like
+    get_price_rsi_signal, this returns the raw reading, not a label,
+    since "near the extremes" vs. "in the middle" (not "high" vs. "low")
+    is the meaningful split here.
+
+    Leakage-safe by the same settled-session logic as every other signal in
+    this module: only uses sessions whose close has actually passed as of T.
+    """
+    T_mkt = _to_market_dt(T)
+
+    start_date = (T_mkt - timedelta(days=15 + window_days * 3)).date()
+    end_date = T_mkt.date()
+    frame = _download_daily(ticker, start_date, end_date, cache_path=cache_path)
+    if frame.empty:
+        return None
+
+    now = datetime.now(tz=UTC_TZ)
+    frame = frame[[_to_utc_dt(_session_close_dt(d)) <= now for d in frame.index]]
+    if frame.empty:
+        return None
+
+    dates = list(frame.index)
+    ref_idx = _resolve_reference_session_index(dates, T_mkt)
+    if ref_idx is None or ref_idx < window_days - 1:
+        return None
+
+    window_closes = [float(frame.iloc[i]["Close"]) for i in range(ref_idx - window_days + 1, ref_idx + 1)]
+    window_high = max(window_closes)
+    window_low = min(window_closes)
+    ref_date = dates[ref_idx]
+    ref_close = window_closes[-1]
+
+    if window_high == window_low:
+        return None  # degenerate (flat) window -- proximity undefined
+
+    proximity = (ref_close - window_low) / (window_high - window_low)
+
+    return {
+        "ticker": ticker,
+        "T": T_mkt.isoformat(),
+        "reference_date": ref_date.isoformat(),
+        "reference_close": ref_close,
+        "window_days": window_days,
+        "window_high": window_high,
+        "window_low": window_low,
+        "proximity": proximity,
     }
 
 

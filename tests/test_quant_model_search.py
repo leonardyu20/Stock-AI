@@ -248,6 +248,69 @@ class RegressionRunTests(unittest.TestCase):
         self.assertNotIn("mean_information_coefficient", result)
 
 
+class MinSamplesPerFoldTests(unittest.TestCase):
+    def test_fold_below_minimum_sample_floor_is_excluded_not_reported(self):
+        train_rows = [_row(f"2020-01-{d:02d}", "train", momentum=0.01, label_direction="up") for d in range(1, 6)]
+        validation_rows = [
+            _row("2020-02-01", "validation", momentum=0.02, label_direction="up"),
+            _row("2020-02-02", "validation", momentum=-0.02, label_direction="down"),
+        ]
+        search = QuantModelSearch(train_rows + validation_rows)
+        model = _FakeModel(predictions=[1, 0])
+
+        result = search.run(
+            feature_keys=["f1"], target_column="label_direction", target_type="classification",
+            model=model, n_folds=1, embargo_days=1, min_samples_per_fold=100,
+        )
+
+        self.assertEqual(result["folds"], [])
+        self.assertNotIn("mean_delta_over_always_up", result)
+        self.assertEqual(len(result["excluded_folds"]), 1)
+        self.assertEqual(result["excluded_folds"][0]["sample_count"], 2)
+
+    def test_floor_checks_distinct_dates_not_raw_row_count(self):
+        # Real gap caught via an end-to-end long-horizon run: a pooled
+        # dataset with many tickers on the same date can clear a raw-row
+        # floor while covering only a handful of genuinely independent
+        # dates. 30 rows here span only 2 distinct dates (15 "tickers"
+        # each) -- should be excluded at a floor of 3 despite comfortably
+        # clearing a floor of 3 on row count alone.
+        train_rows = [_row(f"2020-01-{d:02d}", "train", momentum=0.01, label_direction="up") for d in range(1, 6)]
+        validation_rows = (
+            [_row("2020-02-01", "validation", momentum=0.02, label_direction="up") for _ in range(15)]
+            + [_row("2020-02-02", "validation", momentum=-0.02, label_direction="down") for _ in range(15)]
+        )
+        search = QuantModelSearch(train_rows + validation_rows)
+        model = _FakeModel(predictions=[1] * 15 + [0] * 15)
+
+        result = search.run(
+            feature_keys=["f1"], target_column="label_direction", target_type="classification",
+            model=model, n_folds=1, embargo_days=1, min_samples_per_fold=3,
+        )
+
+        self.assertEqual(result["folds"], [])
+        self.assertEqual(len(result["excluded_folds"]), 1)
+        self.assertEqual(result["excluded_folds"][0]["sample_count"], 30)  # plenty of rows
+        self.assertEqual(result["excluded_folds"][0]["decision_date_count"], 2)  # but only 2 dates
+
+    def test_default_min_samples_per_fold_excludes_nothing(self):
+        # Backward-compatible default: existing (next-day-scale) callers
+        # that never pass min_samples_per_fold shouldn't have any fold
+        # excluded just because this parameter now exists.
+        train_rows = [_row(f"2020-01-{d:02d}", "train", momentum=0.01, label_direction="up") for d in range(1, 6)]
+        validation_rows = [_row("2020-02-01", "validation", momentum=0.02, label_direction="up")]
+        search = QuantModelSearch(train_rows + validation_rows)
+        model = _FakeModel(predictions=[1])
+
+        result = search.run(
+            feature_keys=["f1"], target_column="label_direction", target_type="classification",
+            model=model, n_folds=1, embargo_days=1,
+        )
+
+        self.assertEqual(len(result["folds"]), 1)
+        self.assertEqual(result["excluded_folds"], [])
+
+
 class ValidationTests(unittest.TestCase):
     def test_run_rejects_unknown_target_type(self):
         search = QuantModelSearch([_row("2020-01-01", "train")])

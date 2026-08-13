@@ -82,6 +82,63 @@ PEER_RELATIVE_DEADBAND = 0.00373  # locked per phase_2_summary.md Section 8:
 # fraction DEADBAND produces on |raw_return| -- decided before
 # training/evaluating any classifier on this label variant, not tuned
 # against a result.
+
+LONG_HORIZON_DEADBAND = {63: 0.06777, 126: 0.10890, 252: 0.21106}  # locked per
+# phase_2_summary.md Section 8 step 3b: one percentile-matched deadband per
+# long-horizon grid value (63/126/252 trading days), not a single shared
+# number -- each horizon has its own natural return scale (median |return|
+# 11.3% / 17.9% / 32.7% respectively), same reasoning as
+# RELATIVE_RETURN_DEADBAND/PEER_RELATIVE_DEADBAND above. Chosen by
+# percentile-matching: for each horizon, the threshold on |return| that
+# reproduces the same ~31.24% flat fraction DEADBAND produces on next-day
+# |raw_return| -- computed via scripts/calibrate_long_horizon_deadband.py,
+# pooled across all seven tickers over PHASE2_DATE_BLOCKS train+validation
+# (22,225 (ticker, date) rows per horizon), decided before running any
+# walk-forward validation, not tuned against a result. Used both for the
+# realized-return label's own flat call and, at the paired lookback=horizon
+# grid this track uses for momentum, MomentumBaseline's own deadband
+# override (same natural scale by construction).
+
+LONG_HORIZON_PEER_RELATIVE_DEADBAND = {63: 0.05161, 126: 0.08062, 252: 0.14636}
+# locked per phase_2_summary.md Section 8 step 3b's feature-builder
+# follow-on: the long-horizon track's own peer-relative deadband, one per
+# horizon. Neither PEER_RELATIVE_DEADBAND (next-day-scaled) nor
+# LONG_HORIZON_DEADBAND (calibrated on raw return, not peer-relative)
+# would be correct here -- peer-relative return has a smaller natural
+# scale than raw return at any horizon (shared Big-7 drift cancels out in
+# the difference; median |peer_relative_return| 8.8%/13.3%/24.7% vs.
+# LONG_HORIZON_DEADBAND's raw-return medians of 11.3%/17.9%/32.7%).
+# Computed via scripts/calibrate_long_horizon_peer_relative_deadband.py,
+# same percentile-matching methodology (target the same ~31.24% flat
+# fraction DEADBAND produces on next-day |raw_return|), pooled across all
+# seven tickers over PHASE2_DATE_BLOCKS train+validation, pool mean
+# computed fresh per date including the ticker itself (decision A,
+# matching PEER_RELATIVE_DEADBAND's own convention) -- decided before
+# running any walk-forward validation, not tuned against a result.
+
+SWING_DEADBAND = {5: 0.01524, 10: 0.02221, 20: 0.03342}  # locked per
+# phase_2_summary.md Section 8 step 3b (swing track): same methodology as
+# LONG_HORIZON_DEADBAND above, one percentile-matched deadband per swing
+# grid value (5/10/20 trading days; median |return| 2.6%/3.9%/5.7%
+# respectively). Computed via scripts/calibrate_swing_deadband.py, pooled
+# across all seven tickers over PHASE2_DATE_BLOCKS train+validation
+# (22,225 (ticker, date) rows per horizon), decided before running any
+# walk-forward validation, not tuned against a result.
+
+SWING_PEER_RELATIVE_DEADBAND = {5: 0.01033, 10: 0.01525, 20: 0.02344}
+# locked per phase_2_summary.md Section 8 step 3b's feature-builder
+# follow-on: the swing track's own peer-relative deadband, one per
+# horizon. Neither PEER_RELATIVE_DEADBAND (next-day-scaled) nor
+# SWING_DEADBAND (calibrated on raw return, not peer-relative) would be
+# correct here -- peer-relative return has a smaller natural scale than
+# raw return at any horizon (shared Big-7 drift cancels out in the
+# difference; median |peer_relative_return| 1.8%/2.7%/4.1% vs.
+# SWING_DEADBAND's raw-return medians of 2.6%/3.9%/5.7%). Computed via
+# scripts/calibrate_swing_peer_relative_deadband.py, same percentile-
+# matching methodology, pooled across all seven tickers over
+# PHASE2_DATE_BLOCKS train+validation, pool mean computed fresh per date
+# including the ticker itself (decision A) -- decided before running any
+# walk-forward validation, not tuned against a result.
 # --------------------------------------------------------------------------
 
 

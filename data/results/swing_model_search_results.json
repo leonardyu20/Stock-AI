@@ -1,0 +1,876 @@
+[
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 287,
+        "decision_date_count": 50,
+        "model_accuracy": 0.4529616724738676,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5121951219512195,
+          "AlwaysUpRowBaseline": 0.445993031358885,
+          "MomentumRowBaseline": 0.36585365853658536
+        },
+        "delta_over_always_up": 0.006968641114982577,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 261,
+        "decision_date_count": 50,
+        "model_accuracy": 0.6168582375478927,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5057471264367817,
+          "AlwaysUpRowBaseline": 0.6436781609195402,
+          "MomentumRowBaseline": 0.4061302681992337
+        },
+        "delta_over_always_up": -0.026819923371647514,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 259,
+        "decision_date_count": 50,
+        "model_accuracy": 0.6061776061776062,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4980694980694981,
+          "AlwaysUpRowBaseline": 0.6023166023166023,
+          "MomentumRowBaseline": 0.43243243243243246
+        },
+        "delta_over_always_up": 0.0038610038610038533,
+        "fold_size": 350
+      }
+    ],
+    "mean_delta_over_always_up": -0.005330092798553694,
+    "min_delta_over_always_up": -0.026819923371647514,
+    "excluded_folds": [],
+    "model_name": "logistic_regression",
+    "horizon_days": 5,
+    "trial_number": 1
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 287,
+        "decision_date_count": 50,
+        "model_accuracy": 0.4529616724738676,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5052264808362369,
+          "AlwaysUpRowBaseline": 0.445993031358885,
+          "MomentumRowBaseline": 0.36585365853658536
+        },
+        "delta_over_always_up": 0.006968641114982577,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 261,
+        "decision_date_count": 50,
+        "model_accuracy": 0.6206896551724138,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.46360153256704983,
+          "AlwaysUpRowBaseline": 0.6436781609195402,
+          "MomentumRowBaseline": 0.4061302681992337
+        },
+        "delta_over_always_up": -0.02298850574712641,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 259,
+        "decision_date_count": 50,
+        "model_accuracy": 0.5907335907335908,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4942084942084942,
+          "AlwaysUpRowBaseline": 0.6023166023166023,
+          "MomentumRowBaseline": 0.43243243243243246
+        },
+        "delta_over_always_up": -0.01158301158301156,
+        "fold_size": 350
+      }
+    ],
+    "mean_delta_over_always_up": -0.009200958738385131,
+    "min_delta_over_always_up": -0.02298850574712641,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 5,
+    "trial_number": 2
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.0740927462554509,
+        "information_coefficient": null,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.05368526925919856,
+        "information_coefficient": null,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.05759603883922093,
+        "information_coefficient": null,
+        "fold_size": 350
+      }
+    ],
+    "mean_rmse": 0.06179135145129013,
+    "excluded_folds": [],
+    "model_name": "lasso",
+    "horizon_days": 5,
+    "trial_number": 3
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.07559175639237277,
+        "information_coefficient": 0.07881759016954125,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.05313791272740212,
+        "information_coefficient": 0.14415581800622335,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.05815586006589531,
+        "information_coefficient": -0.03443304313416507,
+        "fold_size": 350
+      }
+    ],
+    "mean_rmse": 0.062295176395223396,
+    "mean_information_coefficient": 0.06284678834719984,
+    "min_information_coefficient": -0.03443304313416507,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 5,
+    "trial_number": 4
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 269,
+        "decision_date_count": 50,
+        "model_accuracy": 0.483271375464684,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4684014869888476,
+          "AlwaysUpRowBaseline": 0.5278810408921933,
+          "MomentumRowBaseline": 0.3828996282527881
+        },
+        "delta_over_always_up": -0.044609665427509326,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 246,
+        "decision_date_count": 50,
+        "model_accuracy": 0.508130081300813,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5894308943089431,
+          "AlwaysUpRowBaseline": 0.43902439024390244,
+          "MomentumRowBaseline": 0.3780487804878049
+        },
+        "delta_over_always_up": 0.06910569105691061,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 258,
+        "decision_date_count": 50,
+        "model_accuracy": 0.5193798449612403,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5,
+          "AlwaysUpRowBaseline": 0.4689922480620155,
+          "MomentumRowBaseline": 0.38372093023255816
+        },
+        "delta_over_always_up": 0.05038759689922484,
+        "fold_size": 350
+      }
+    ],
+    "mean_delta_over_always_up": 0.024961207509542043,
+    "min_delta_over_always_up": -0.044609665427509326,
+    "excluded_folds": [],
+    "model_name": "logistic_regression",
+    "horizon_days": 5,
+    "trial_number": 5
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 269,
+        "decision_date_count": 50,
+        "model_accuracy": 0.48698884758364314,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.483271375464684,
+          "AlwaysUpRowBaseline": 0.5278810408921933,
+          "MomentumRowBaseline": 0.3828996282527881
+        },
+        "delta_over_always_up": -0.040892193308550207,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 246,
+        "decision_date_count": 50,
+        "model_accuracy": 0.5365853658536586,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.491869918699187,
+          "AlwaysUpRowBaseline": 0.43902439024390244,
+          "MomentumRowBaseline": 0.3780487804878049
+        },
+        "delta_over_always_up": 0.09756097560975613,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 258,
+        "decision_date_count": 50,
+        "model_accuracy": 0.5116279069767442,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4689922480620155,
+          "AlwaysUpRowBaseline": 0.4689922480620155,
+          "MomentumRowBaseline": 0.38372093023255816
+        },
+        "delta_over_always_up": 0.0426356589147287,
+        "fold_size": 350
+      }
+    ],
+    "mean_delta_over_always_up": 0.033101480405311544,
+    "min_delta_over_always_up": -0.040892193308550207,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 5,
+    "trial_number": 6
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.044845542508316766,
+        "information_coefficient": null,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.03666778154533299,
+        "information_coefficient": null,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.047901855270614024,
+        "information_coefficient": 2.10232457709167e-18,
+        "fold_size": 350
+      }
+    ],
+    "mean_rmse": 0.043138393108087925,
+    "mean_information_coefficient": 2.10232457709167e-18,
+    "min_information_coefficient": 2.10232457709167e-18,
+    "excluded_folds": [],
+    "model_name": "lasso",
+    "horizon_days": 5,
+    "trial_number": 7
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.04540463744101838,
+        "information_coefficient": -0.0405727774492643,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.03679389181878281,
+        "information_coefficient": 0.039623883770907725,
+        "fold_size": 350
+      },
+      {
+        "sample_count": 350,
+        "decision_date_count": 50,
+        "rmse": 0.048043246273265235,
+        "information_coefficient": 0.024727250742297535,
+        "fold_size": 350
+      }
+    ],
+    "mean_rmse": 0.04341392517768881,
+    "mean_information_coefficient": 0.007926119021313655,
+    "min_information_coefficient": -0.0405727774492643,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 5,
+    "trial_number": 8
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 143,
+        "decision_date_count": 25,
+        "model_accuracy": 0.38461538461538464,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.48951048951048953,
+          "AlwaysUpRowBaseline": 0.36363636363636365,
+          "MomentumRowBaseline": 0.36363636363636365
+        },
+        "delta_over_always_up": 0.02097902097902099,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 132,
+        "decision_date_count": 25,
+        "model_accuracy": 0.6666666666666666,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.49242424242424243,
+          "AlwaysUpRowBaseline": 0.7045454545454546,
+          "MomentumRowBaseline": 0.4166666666666667
+        },
+        "delta_over_always_up": -0.037878787878787956,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 125,
+        "decision_date_count": 25,
+        "model_accuracy": 0.632,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.456,
+          "AlwaysUpRowBaseline": 0.648,
+          "MomentumRowBaseline": 0.368
+        },
+        "delta_over_always_up": -0.016000000000000014,
+        "fold_size": 175
+      }
+    ],
+    "mean_delta_over_always_up": -0.010966588966588994,
+    "min_delta_over_always_up": -0.037878787878787956,
+    "excluded_folds": [],
+    "model_name": "logistic_regression",
+    "horizon_days": 10,
+    "trial_number": 9
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 143,
+        "decision_date_count": 25,
+        "model_accuracy": 0.38461538461538464,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4405594405594406,
+          "AlwaysUpRowBaseline": 0.36363636363636365,
+          "MomentumRowBaseline": 0.36363636363636365
+        },
+        "delta_over_always_up": 0.02097902097902099,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 132,
+        "decision_date_count": 25,
+        "model_accuracy": 0.6515151515151515,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5378787878787878,
+          "AlwaysUpRowBaseline": 0.7045454545454546,
+          "MomentumRowBaseline": 0.4166666666666667
+        },
+        "delta_over_always_up": -0.053030303030303094,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 125,
+        "decision_date_count": 25,
+        "model_accuracy": 0.64,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.448,
+          "AlwaysUpRowBaseline": 0.648,
+          "MomentumRowBaseline": 0.368
+        },
+        "delta_over_always_up": -0.008000000000000007,
+        "fold_size": 175
+      }
+    ],
+    "mean_delta_over_always_up": -0.013350427350427371,
+    "min_delta_over_always_up": -0.053030303030303094,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 10,
+    "trial_number": 10
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.11213788138395106,
+        "information_coefficient": null,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.07705818556147166,
+        "information_coefficient": null,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.08004109617368323,
+        "information_coefficient": null,
+        "fold_size": 175
+      }
+    ],
+    "mean_rmse": 0.08974572103970198,
+    "excluded_folds": [],
+    "model_name": "lasso",
+    "horizon_days": 10,
+    "trial_number": 11
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.11717117652076749,
+        "information_coefficient": 0.08298094233753373,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.07584823178529163,
+        "information_coefficient": 0.19374881945382216,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.0811294042470341,
+        "information_coefficient": -0.010389155186230303,
+        "fold_size": 175
+      }
+    ],
+    "mean_rmse": 0.09138293751769774,
+    "mean_information_coefficient": 0.08878020220170853,
+    "min_information_coefficient": -0.010389155186230303,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 10,
+    "trial_number": 12
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 132,
+        "decision_date_count": 25,
+        "model_accuracy": 0.48484848484848486,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4621212121212121,
+          "AlwaysUpRowBaseline": 0.5454545454545454,
+          "MomentumRowBaseline": 0.4393939393939394
+        },
+        "delta_over_always_up": -0.06060606060606055,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 120,
+        "decision_date_count": 25,
+        "model_accuracy": 0.525,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5166666666666667,
+          "AlwaysUpRowBaseline": 0.5083333333333333,
+          "MomentumRowBaseline": 0.35833333333333334
+        },
+        "delta_over_always_up": 0.01666666666666672,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 131,
+        "decision_date_count": 25,
+        "model_accuracy": 0.5038167938931297,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.46564885496183206,
+          "AlwaysUpRowBaseline": 0.4732824427480916,
+          "MomentumRowBaseline": 0.4122137404580153
+        },
+        "delta_over_always_up": 0.030534351145038108,
+        "fold_size": 175
+      }
+    ],
+    "mean_delta_over_always_up": -0.004468347598118576,
+    "min_delta_over_always_up": -0.06060606060606055,
+    "excluded_folds": [],
+    "model_name": "logistic_regression",
+    "horizon_days": 10,
+    "trial_number": 13
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 132,
+        "decision_date_count": 25,
+        "model_accuracy": 0.48484848484848486,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.553030303030303,
+          "AlwaysUpRowBaseline": 0.5454545454545454,
+          "MomentumRowBaseline": 0.4393939393939394
+        },
+        "delta_over_always_up": -0.06060606060606055,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 120,
+        "decision_date_count": 25,
+        "model_accuracy": 0.5083333333333333,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5083333333333333,
+          "AlwaysUpRowBaseline": 0.5083333333333333,
+          "MomentumRowBaseline": 0.35833333333333334
+        },
+        "delta_over_always_up": 0.0,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 131,
+        "decision_date_count": 25,
+        "model_accuracy": 0.48091603053435117,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5267175572519084,
+          "AlwaysUpRowBaseline": 0.4732824427480916,
+          "MomentumRowBaseline": 0.4122137404580153
+        },
+        "delta_over_always_up": 0.007633587786259555,
+        "fold_size": 175
+      }
+    ],
+    "mean_delta_over_always_up": -0.017657490939933667,
+    "min_delta_over_always_up": -0.06060606060606055,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 10,
+    "trial_number": 14
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.06909647828921664,
+        "information_coefficient": null,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.05339205568692402,
+        "information_coefficient": null,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.06533239786175257,
+        "information_coefficient": null,
+        "fold_size": 175
+      }
+    ],
+    "mean_rmse": 0.06260697727929775,
+    "excluded_folds": [],
+    "model_name": "lasso",
+    "horizon_days": 10,
+    "trial_number": 15
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.07001300703072473,
+        "information_coefficient": -0.008485043129743281,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.05188051948747502,
+        "information_coefficient": 0.24574675026055834,
+        "fold_size": 175
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 25,
+        "rmse": 0.06629002936593825,
+        "information_coefficient": 0.006938323699593146,
+        "fold_size": 175
+      }
+    ],
+    "mean_rmse": 0.06272785196137934,
+    "mean_information_coefficient": 0.08140001027680273,
+    "min_information_coefficient": -0.008485043129743281,
+    "excluded_folds": [],
+    "model_name": "xgboost",
+    "horizon_days": 10,
+    "trial_number": 16
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 73,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 67,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 57,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 20,
+    "trial_number": 17
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 73,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 67,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 57,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 20,
+    "trial_number": 18
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 91,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 20,
+    "trial_number": 19
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 91,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 20,
+    "trial_number": 20
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 65,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 62,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 60,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 20,
+    "trial_number": 21
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 65,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 62,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 60,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 20,
+    "trial_number": 22
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 91,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 20,
+    "trial_number": 23
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 91,
+        "sample_count": 91,
+        "decision_date_count": 13,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 84,
+        "sample_count": 84,
+        "decision_date_count": 12,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 20,
+    "trial_number": 24
+  }
+]
