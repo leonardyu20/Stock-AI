@@ -7,7 +7,7 @@ import statistics
 from .time_windows import build_polygon_window_bounds
 
 # An article's recency weight halves every this many hours before the
-# reference time T -- "financial news decays fast" (project_summary.md
+# reference time T -- "financial news decays fast" (phase_1_summary.md
 # Section 3). Chosen to give a meaningful gradient even within the locked
 # 2-day lookback window, not tuned against validation results.
 RECENCY_HALF_LIFE_HOURS = 24.0
@@ -27,7 +27,7 @@ class SentimentAggregator:
     """Stage 2: turns scored articles into a fixed-size feature vector.
 
     Features:
-      - mean_sentiment, article_count: barebones (per project_summary.md).
+      - mean_sentiment, article_count: barebones (per phase_1_summary.md).
       - sentiment_dispersion: population std of sentiment across the window's
         scored articles. Low dispersion (sources agreeing) is a more
         trustworthy signal than the same mean produced by wildly disagreeing

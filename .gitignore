@@ -2,3 +2,4 @@ data/raw/
 __pycache__/
 .DS_Store
 models/
+data/results/_quant_rows_cache.pkl

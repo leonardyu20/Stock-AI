@@ -1,0 +1,530 @@
+[
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 33,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 21,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 63,
+    "trial_number": 1
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 33,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 21,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 63,
+    "trial_number": 2
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 63,
+    "trial_number": 3
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 63,
+    "trial_number": 4
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 35,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 30,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 63,
+    "trial_number": 5
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 35,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 30,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 63,
+    "trial_number": 6
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 63,
+    "trial_number": 7
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 42,
+        "sample_count": 42,
+        "decision_date_count": 6,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 63,
+    "trial_number": 8
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 13,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 12,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 126,
+    "trial_number": 9
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 13,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 12,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 126,
+    "trial_number": 10
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 126,
+    "trial_number": 11
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 126,
+    "trial_number": 12
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 14,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 11,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 126,
+    "trial_number": 13
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 14,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 11,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 126,
+    "trial_number": 14
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 126,
+    "trial_number": 15
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 21,
+        "sample_count": 21,
+        "decision_date_count": 3,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 126,
+    "trial_number": 16
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 9,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 2,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 252,
+    "trial_number": 17
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 9,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 2,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 252,
+    "trial_number": 18
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 14,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 7,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 252,
+    "trial_number": 19
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 14,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 7,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 252,
+    "trial_number": 20
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 10,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 4,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "logistic_regression",
+    "horizon_days": 252,
+    "trial_number": 21
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 10,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 4,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 252,
+    "trial_number": 22
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 14,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 7,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "lasso",
+    "horizon_days": 252,
+    "trial_number": 23
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [],
+    "excluded_folds": [
+      {
+        "fold_size": 14,
+        "sample_count": 14,
+        "decision_date_count": 2,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      },
+      {
+        "fold_size": 7,
+        "sample_count": 7,
+        "decision_date_count": 1,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "model_name": "xgboost",
+    "horizon_days": 252,
+    "trial_number": 24
+  }
+]

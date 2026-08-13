@@ -28,4 +28,4 @@ candidate beat baseline.
 A second phase is being considered, combining news sentiment with price
 and other quantitative features rather than sentiment alone.
  
-See [REPORT.md](./REPORT.md) for full methodology and results.
+See [REPORT_PHASE_1.md](./REPORT_PHASE_1.md) for full methodology and results.

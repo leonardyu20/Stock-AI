@@ -1,7 +1,7 @@
 """
 Small manual sanity-check for prices.labels.get_price_label -- read the
 output against a chart to trust the labels (this is exactly the price-side
-of a Phase 1 hand-trace, project_summary.md Section 6).
+of a Phase 1 hand-trace, phase_1_summary.md Section 6).
 
 Run:
     python -m scripts.price_label_demo

@@ -3,7 +3,7 @@ One-off backfill: re-fetches every already-cached article for `ticker`,
 month by month, live from Polygon, so ArticleCache.store's INSERT OR REPLACE
 overwrites each existing row with the `tickers` tag now captured by
 news_client.py's _parse_articles (every prior fetch predates that field --
-see pipeline/relevance.py and project_summary.md's ticker-filtering session).
+see pipeline/relevance.py and phase_1_summary.md's ticker-filtering session).
 
 Chunked by calendar month with a shared boundary date per chunk (see
 fetch_articles.py's docstring for why consecutive chunks must share a

@@ -1,7 +1,8 @@
 """
 Price data caching/fetching via yfinance.
 
-Get daily open/close bars for a ticker/date-range, persisting them to price_bars so repeat calls don't re-hit yfinance.
+Get daily open/close/volume bars for a ticker/date-range, persisting them to
+price_bars so repeat calls don't re-hit yfinance.
 """
 
 from datetime import datetime, timedelta
@@ -50,7 +51,7 @@ def _get_cached_daily_frame(ticker, start_date, end_date, cache_path=PRICE_CACHE
         return None
 
     rows = conn.execute(
-        "SELECT date, open, close FROM price_bars WHERE ticker = ? AND date >= ? AND date <= ? ORDER BY date",
+        "SELECT date, open, close, volume FROM price_bars WHERE ticker = ? AND date >= ? AND date <= ? ORDER BY date",
         (ticker, start_date.isoformat(), end_date.isoformat()),
     ).fetchall()
     if not rows:
@@ -58,7 +59,13 @@ def _get_cached_daily_frame(ticker, start_date, end_date, cache_path=PRICE_CACHE
 
     index = [datetime.strptime(row["date"], "%Y-%m-%d").date() for row in rows]
     return pd.DataFrame(
-        {"Open": [row["open"] for row in rows], "Close": [row["close"] for row in rows]},
+        {
+            "Open": [row["open"] for row in rows],
+            "Close": [row["close"] for row in rows],
+            # Legacy rows (fetched before the volume column existed) come back
+            # NULL here, not backfilled -- see database.py's migration.
+            "Volume": [row["volume"] for row in rows],
+        },
         index=index,
     )
 
@@ -72,15 +79,17 @@ def _store_price_window(ticker, start_date, end_date, frame, cache_path=PRICE_CA
             continue
 
         open_value = row.get("Open")
+        volume_value = row.get("Volume")
         rows.append((
             ticker,
             session_date.isoformat(),
             None if pd.isna(open_value) else float(open_value),
             float(close_value),
+            None if pd.isna(volume_value) else int(volume_value),
         ))
 
     conn.executemany(
-        "INSERT OR REPLACE INTO price_bars (ticker, date, open, close) VALUES (?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO price_bars (ticker, date, open, close, volume) VALUES (?, ?, ?, ?, ?)",
         rows,
     )
     conn.commit()
@@ -98,10 +107,11 @@ def warm_price_cache(ticker, start_date, end_date, cache_path=PRICE_CACHE_PATH):
 
 
 def _download_daily_frame(ticker, start_date, end_date):
-    """Daily adjusted open/close bars for [start_date, end_date] (inclusive-ish).
+    """Daily adjusted open/close/volume bars for [start_date, end_date]
+    (inclusive-ish).
 
-    Returns a DataFrame with Open and Close indexed by trading date (python date
-    objects), or an empty DataFrame if nothing came back.
+    Returns a DataFrame with Open, Close, and Volume indexed by trading date
+    (python date objects), or an empty DataFrame if nothing came back.
     """
     df = yf.download(
         ticker,
@@ -115,16 +125,13 @@ def _download_daily_frame(ticker, start_date, end_date):
         actions=False,
     )
     if df is None or df.empty:
-        return pd.DataFrame(columns=["Open", "Close"])
+        return pd.DataFrame(columns=["Open", "Close", "Volume"])
 
-    open_values = df["Open"]
-    close_values = df["Close"]
-    if isinstance(open_values, pd.DataFrame):
-        open_values = open_values.iloc[:, 0]
-    if isinstance(close_values, pd.DataFrame):
-        close_values = close_values.iloc[:, 0]
+    def _column(name):
+        values = df[name]
+        return values.iloc[:, 0] if isinstance(values, pd.DataFrame) else values
 
-    frame = pd.DataFrame({"Open": open_values, "Close": close_values})
+    frame = pd.DataFrame({"Open": _column("Open"), "Close": _column("Close"), "Volume": _column("Volume")})
     frame.index = [ts.date() for ts in frame.index]
     return frame.dropna(subset=["Close"])
 

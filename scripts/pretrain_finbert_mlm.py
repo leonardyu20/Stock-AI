@@ -2,7 +2,7 @@
 Continues masked-language-model pretraining of FinBERT's backbone on the
 Big-Seven news corpus extracted by extract_fnspid_corpus.py. This adapts
 FinBERT's language representations to modern financial-headline vocabulary
-without touching any sentiment labels -- see project_summary.md's Stage 1
+without touching any sentiment labels -- see phase_1_summary.md's Stage 1
 discussion for why that's the deliberate scope of this step.
 
 Output is a domain-adapted BACKBONE only, not a sentiment classifier:

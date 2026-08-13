@@ -5,7 +5,7 @@ fine-tuning of the domain-adapted FinBERT backbone produced by
 pretrain_finbert_mlm.py.
 
 Both sources are genuinely human-judged tone labels, not price- or
-LLM-derived proxies (see project_summary.md's Stage 1 discussion for why
+LLM-derived proxies (see phase_1_summary.md's Stage 1 discussion for why
 FinMarBa/FNSPID's own labels were ruled out for this step). SEntFiN's
 multi-entity headlines (e.g. {'Gold': 'positive', 'Silver': 'negative'}) are
 dropped entirely rather than collapsed to a majority/first-entity label --

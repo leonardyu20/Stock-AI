@@ -13,7 +13,7 @@ up to 3 other tickers *when the title also names the company*. That did
 recover coverage (0 zero-article decision dates instead of 9, ~10.8 mean
 articles/day instead of ~8.7), but measurably hurt Stage 3 accuracy on the
 locked validation split (XGBoost 49.39% vs. 54.27% under the strict rule,
-both below the 54.27% always-up baseline -- see project_summary.md's
+both below the 54.27% always-up baseline -- see phase_1_summary.md's
 ticker-filtering session). The extra recovered articles were, on net, noise
 rather than signal, so the strict rule was kept despite the 9 resulting
 zero-article decision dates (Section 7's Phase 4 precedent: skip a thin/empty

@@ -1,7 +1,7 @@
 """
 Builds and stores labeled training examples: aggregated sentiment features
 paired with the realized price label. This is what a Stage 3 classifier
-(logistic regression / XGBoost) trains on -- see project_summary.md Section 8,
+(logistic regression / XGBoost) trains on -- see phase_1_summary.md Section 8,
 step 8, and the locked date-block split in Section 4 / config.DATE_BLOCKS.
 """
 

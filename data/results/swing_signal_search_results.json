@@ -1,0 +1,947 @@
+[
+  {
+    "signal_name": "swing_momentum",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 888,
+        "success_rate": 0.32657657657657657,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.06262477325469451
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.37232845894263217,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": -0.011248593925759276
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.34870641169853767,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.06636670416197976
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3464566929133858,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.08661417322834647
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3779527559055118,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.0686164229471316
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.05909413350358232,
+    "min_delta_over_always_up": -0.08661417322834647,
+    "trial_number": 1
+  },
+  {
+    "signal_name": "swing_momentum",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 447,
+        "success_rate": 0.33557046979865773,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": -0.06621524448705657
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.359375,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": -0.04464285714285715
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.29931972789115646,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.14058956916099774
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.359375,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.09375
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.36054421768707484,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.09977324263038545
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.08899418268425938,
+    "min_delta_over_always_up": -0.14058956916099774,
+    "trial_number": 2
+  },
+  {
+    "signal_name": "swing_momentum",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 223,
+        "success_rate": 0.39461883408071746,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.05180973734785399
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.3482142857142857,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.09375
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.33482142857142855,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.12946428571428575
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.33035714285714285,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": -0.19196428571428575
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 217,
+        "success_rate": 0.3778801843317972,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.11981566820276501
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.1173607953958381,
+    "min_delta_over_always_up": -0.19196428571428575,
+    "trial_number": 3
+  },
+  {
+    "signal_name": "short_term_reversal",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 888,
+        "success_rate": 0.3536036036036036,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.03559774622766748
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3937007874015748,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": 0.010123734533183382
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.35095613048368957,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.06411698537682786
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.34533183352080987,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.08773903262092242
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.32733408323959506,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.11923509561304835
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.05931302506105655,
+    "min_delta_over_always_up": -0.11923509561304835,
+    "trial_number": 4
+  },
+  {
+    "signal_name": "short_term_reversal",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 447,
+        "success_rate": 0.36017897091722595,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": -0.04160674336848835
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.33482142857142855,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": -0.0691964285714286
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.3786848072562358,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.06122448979591838
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.36830357142857145,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.08482142857142855
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.3401360544217687,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.1201814058956916
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.07540609924059109,
+    "min_delta_over_always_up": -0.1201814058956916,
+    "trial_number": 5
+  },
+  {
+    "signal_name": "short_term_reversal",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 223,
+        "success_rate": 0.2825112107623318,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.16391736066623963
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.34375,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.0982142857142857
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.36607142857142855,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.09821428571428575
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.38392857142857145,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": -0.13839285714285715
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 217,
+        "success_rate": 0.3271889400921659,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.1705069124423963
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.13384914033601292,
+    "min_delta_over_always_up": -0.1705069124423963,
+    "trial_number": 6
+  },
+  {
+    "signal_name": "ma_crossover_10_20",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 885,
+        "success_rate": 0.35141242937853107,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.037788920452740016
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.36670416197975253,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": -0.016872890888638914
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.33520809898762655,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.07986501687289088
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3847019122609674,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.0483689538807649
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.35995500562429694,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.08661417322834647
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.05390199106467623,
+    "min_delta_over_always_up": -0.08661417322834647,
+    "trial_number": 7
+  },
+  {
+    "signal_name": "ma_crossover_10_20",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 446,
+        "success_rate": 0.34080717488789236,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": -0.06097853939782194
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.36160714285714285,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": -0.0424107142857143
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.36507936507936506,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.07482993197278914
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.36160714285714285,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.09151785714285715
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.35374149659863946,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.10657596371882083
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.07526260130360067,
+    "min_delta_over_always_up": -0.10657596371882083,
+    "trial_number": 8
+  },
+  {
+    "signal_name": "ma_crossover_10_20",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 223,
+        "success_rate": 0.38565022421524664,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.06077834721332481
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.375,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.0669642857142857
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.3080357142857143,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.15625
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.3482142857142857,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": -0.1741071428571429
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 217,
+        "success_rate": 0.3870967741935484,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.11059907834101385
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.11373977082515345,
+    "min_delta_over_always_up": -0.1741071428571429,
+    "trial_number": 9
+  },
+  {
+    "signal_name": "ma_crossover_20_50",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 879,
+        "success_rate": 0.3412969283276451,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.047904421503626005
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.33070866141732286,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": -0.052868391451068586
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.38245219347581555,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.03262092238470188
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3982002249718785,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.03487064116985378
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3813273340832396,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.06524184476940381
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.046701244255730814,
+    "min_delta_over_always_up": -0.06524184476940381,
+    "trial_number": 10
+  },
+  {
+    "signal_name": "ma_crossover_20_50",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 443,
+        "success_rate": 0.3544018058690745,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": -0.04738390841663981
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.31473214285714285,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": -0.0892857142857143
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.36507936507936506,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.07482993197278914
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.4174107142857143,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.0357142857142857
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.38095238095238093,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.07936507936507936
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.06531578395090167,
+    "min_delta_over_always_up": -0.0892857142857143,
+    "trial_number": 11
+  },
+  {
+    "signal_name": "ma_crossover_20_50",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 221,
+        "success_rate": 0.3574660633484163,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.08896250808015516
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.3169642857142857,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.125
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.41517857142857145,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.04910714285714285
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.42857142857142855,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": -0.09375000000000006
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 217,
+        "success_rate": 0.45622119815668205,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.04147465437788017
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.07965886106303564,
+    "min_delta_over_always_up": -0.125,
+    "trial_number": 12
+  },
+  {
+    "signal_name": "macd",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 866,
+        "success_rate": 0.34295612009237875,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.046245229738892335
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.40382452193475815,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": 0.020247469066366708
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3138357705286839,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.10123734533183354
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3565804274465692,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.07649043869516309
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 889,
+        "success_rate": 0.3498312710911136,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.0967379077615298
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.06009269049221041,
+    "min_delta_over_always_up": -0.10123734533183354,
+    "trial_number": 13
+  },
+  {
+    "signal_name": "macd",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 436,
+        "success_rate": 0.3486238532110092,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": -0.05316186107470511
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.40401785714285715,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": 0.0
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.3129251700680272,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.12698412698412698
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 448,
+        "success_rate": 0.3125,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.140625
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 441,
+        "success_rate": 0.35600907029478457,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.10430839002267572
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.08501587561630156,
+    "min_delta_over_always_up": -0.140625,
+    "trial_number": 14
+  },
+  {
+    "signal_name": "macd",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 218,
+        "success_rate": 0.3853211009174312,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.06110747051114024
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.39285714285714285,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.04910714285714285
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.3125,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.1517857142857143
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 224,
+        "success_rate": 0.29464285714285715,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": -0.22767857142857145
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 217,
+        "success_rate": 0.3548387096774194,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.14285714285714285
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.12650720838794233,
+    "min_delta_over_always_up": -0.22767857142857145,
+    "trial_number": 15
+  },
+  {
+    "signal_name": "volume_confirmed_breakout",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 240,
+        "success_rate": 0.24166666666666667,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.1475346831646044
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 265,
+        "success_rate": 0.28679245283018867,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": -0.09678460003820277
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 274,
+        "success_rate": 0.3467153284671533,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.06835778739336412
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 274,
+        "success_rate": 0.33211678832116787,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.10095407782056443
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 241,
+        "success_rate": 0.3775933609958506,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.0689758178567928
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.09652139325470571,
+    "min_delta_over_always_up": -0.1475346831646044,
+    "trial_number": 16
+  },
+  {
+    "signal_name": "volume_confirmed_breakout",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 82,
+        "success_rate": 0.4146341463414634,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": 0.012848432055749093
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 101,
+        "success_rate": 0.32673267326732675,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": -0.0772851838755304
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 105,
+        "success_rate": 0.2761904761904762,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.163718820861678
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 83,
+        "success_rate": 0.3614457831325301,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.09167921686746988
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 78,
+        "success_rate": 0.44871794871794873,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.011599511599511558
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.06628686022968815,
+    "min_delta_over_always_up": -0.163718820861678,
+    "trial_number": 17
+  },
+  {
+    "signal_name": "volume_confirmed_breakout",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 27,
+        "success_rate": 0.4074074074074074,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.03902116402116407
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 42,
+        "success_rate": 0.23809523809523808,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.20386904761904762
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 44,
+        "success_rate": 0.18181818181818182,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.2824675324675325
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 33,
+        "success_rate": 0.5454545454545454,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": 0.02313311688311681
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 24,
+        "success_rate": 0.4583333333333333,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.03936251920122891
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.10831742928517125,
+    "min_delta_over_always_up": -0.2824675324675325,
+    "trial_number": 18
+  },
+  {
+    "signal_name": "volatility_squeeze",
+    "horizon_days": 5,
+    "folds": [
+      {
+        "fold_size": 127,
+        "sample_count": 575,
+        "success_rate": 0.3165217391304348,
+        "always_up_rate": 0.3892013498312711,
+        "delta_over_always_up": -0.07267961070083628
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 585,
+        "success_rate": 0.3213675213675214,
+        "always_up_rate": 0.38357705286839144,
+        "delta_over_always_up": -0.06220953150087005
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 592,
+        "success_rate": 0.33783783783783783,
+        "always_up_rate": 0.4150731158605174,
+        "delta_over_always_up": -0.0772352780226796
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 557,
+        "success_rate": 0.3608617594254937,
+        "always_up_rate": 0.4330708661417323,
+        "delta_over_always_up": -0.07220910671623859
+      },
+      {
+        "fold_size": 127,
+        "sample_count": 567,
+        "success_rate": 0.4056437389770723,
+        "always_up_rate": 0.4465691788526434,
+        "delta_over_always_up": -0.040925439875571124
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.06505179336323913,
+    "min_delta_over_always_up": -0.0772352780226796,
+    "trial_number": 19
+  },
+  {
+    "signal_name": "volatility_squeeze",
+    "horizon_days": 10,
+    "folds": [
+      {
+        "fold_size": 64,
+        "sample_count": 269,
+        "success_rate": 0.35315985130111527,
+        "always_up_rate": 0.4017857142857143,
+        "delta_over_always_up": -0.04862586298459903
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 274,
+        "success_rate": 0.3248175182481752,
+        "always_up_rate": 0.40401785714285715,
+        "delta_over_always_up": -0.07920033889468198
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 284,
+        "success_rate": 0.3380281690140845,
+        "always_up_rate": 0.4399092970521542,
+        "delta_over_always_up": -0.1018811280380697
+      },
+      {
+        "fold_size": 64,
+        "sample_count": 269,
+        "success_rate": 0.3643122676579926,
+        "always_up_rate": 0.453125,
+        "delta_over_always_up": -0.08881273234200743
+      },
+      {
+        "fold_size": 63,
+        "sample_count": 277,
+        "success_rate": 0.35379061371841153,
+        "always_up_rate": 0.4603174603174603,
+        "delta_over_always_up": -0.10652684659904876
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.08500938177168138,
+    "min_delta_over_always_up": -0.10652684659904876,
+    "trial_number": 20
+  },
+  {
+    "signal_name": "volatility_squeeze",
+    "horizon_days": 20,
+    "folds": [
+      {
+        "fold_size": 32,
+        "sample_count": 133,
+        "success_rate": 0.39097744360902253,
+        "always_up_rate": 0.44642857142857145,
+        "delta_over_always_up": -0.05545112781954892
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 138,
+        "success_rate": 0.3333333333333333,
+        "always_up_rate": 0.4419642857142857,
+        "delta_over_always_up": -0.10863095238095238
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 134,
+        "success_rate": 0.31343283582089554,
+        "always_up_rate": 0.4642857142857143,
+        "delta_over_always_up": -0.15085287846481876
+      },
+      {
+        "fold_size": 32,
+        "sample_count": 125,
+        "success_rate": 0.48,
+        "always_up_rate": 0.5223214285714286,
+        "delta_over_always_up": -0.04232142857142862
+      },
+      {
+        "fold_size": 31,
+        "sample_count": 139,
+        "success_rate": 0.4172661870503597,
+        "always_up_rate": 0.4976958525345622,
+        "delta_over_always_up": -0.0804296654842025
+      }
+    ],
+    "excluded_folds": [],
+    "mean_delta_over_always_up": -0.08753721054419024,
+    "min_delta_over_always_up": -0.15085287846481876,
+    "trial_number": 21
+  }
+]

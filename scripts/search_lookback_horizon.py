@@ -1,7 +1,7 @@
 """
 Redoes the lookback/horizon window search using genuine walk-forward folds
 and a locked, deliberately small grid -- replacing the ad hoc sweep that
-originally locked the current 2-day/1-day window (project_summary.md
+originally locked the current 2-day/1-day window (phase_1_summary.md
 Section 7's GridSearchRunner caveat).
 
 Scope is strictly train + validation (config.DATE_BLOCKS, combined span

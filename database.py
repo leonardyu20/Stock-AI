@@ -77,6 +77,7 @@ def _init_schema(conn):
             date TEXT NOT NULL,
             open REAL,
             close REAL,
+            volume INTEGER,
             PRIMARY KEY (ticker, date)
         );
 
@@ -100,6 +101,7 @@ def _init_schema(conn):
     _migrate_training_examples_add_benchmark(conn)
     _migrate_sentiment_scores_add_probability_columns(conn)
     _migrate_articles_add_tickers_column(conn)
+    _migrate_price_bars_add_volume_column(conn)
 
 
 def _migrate_articles_add_tickers_column(conn):
@@ -117,6 +119,27 @@ def _migrate_articles_add_tickers_column(conn):
         return
 
     conn.execute("ALTER TABLE articles ADD COLUMN tickers TEXT")
+    conn.commit()
+
+
+def _migrate_price_bars_add_volume_column(conn):
+    """Adds a nullable volume column to price_bars for databases created
+    before daily volume was captured (previously only open/close). Existing
+    rows are left with a NULL volume rather than backfilled -- the raw field
+    was never persisted, so there's nothing to backfill from without
+    re-fetching live. `_get_cached_daily_frame`'s coverage check stays
+    Open/Close-only (unchanged), so legacy rows are not forced to re-fetch on
+    every read -- that would defeat caching for the many existing callers
+    that never asked for volume. A legacy row's volume is filled in the next
+    time its (ticker, date) is fetched live, which happens whenever
+    `warm_price_cache` (always live) is re-run for that ticker/range --
+    `INSERT OR REPLACE` overwrites the existing row with the now-complete one.
+    """
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(price_bars)").fetchall()]
+    if "volume" in columns:
+        return
+
+    conn.execute("ALTER TABLE price_bars ADD COLUMN volume INTEGER")
     conn.commit()
 
 

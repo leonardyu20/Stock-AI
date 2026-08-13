@@ -1350,6 +1350,15 @@ and fitted Stage 3 classifiers (`classifiers/*.joblib`).
     option. Revisit if/when the second phase is defined and it's clear
     whether it still wants this same held-out set.
 
+    **Update, now that the second phase (2a, `phase_2_summary.md`) is
+    underway**: this reservation is superseded. 2a's own date-block split
+    is sized for a much longer (~13.5-year) pooled history and its
+    validation range (2022-01-01 – 2024-12-31) fully contains this sealed
+    block (2024-09-01 – 2024-12-31) by construction -- decided and accepted
+    knowingly, not discovered after the fact. This block is no longer
+    reserved for anything; it is not available as a pristine check for any
+    future phase.
+
 **Context for why these two steps were chosen, and what's left now that
 they're both done:** three candidate explanations were tried and ruled out
 early on -- Stage 1 sentiment-model quality, Stage 2 aggregation, and
