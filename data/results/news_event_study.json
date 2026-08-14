@@ -1,0 +1,140 @@
+{
+  "q1_reaction": {
+    "label": "q1_reaction",
+    "event_level": {
+      "n": 13159,
+      "pearson": 0.05755189478575571,
+      "pearson_p": 3.9276558663531397e-11,
+      "pearson_ci": [
+        0.0405052747796407,
+        0.07456502187932892
+      ],
+      "spearman": 0.05768946493332955,
+      "spearman_p": 3.5293452556563794e-11
+    },
+    "clustered": {
+      "n": 3917,
+      "pearson": 0.03847957684346257,
+      "pearson_p": 0.016022448460946605,
+      "pearson_ci": [
+        0.007169525745420602,
+        0.06971425341454641
+      ],
+      "spearman": 0.04781922381902844,
+      "spearman_p": 0.002757356802252464
+    },
+    "sign_means": {
+      "n_negative": 4481,
+      "n_positive": 8678,
+      "mean_return_negative": -0.0005664317268273794,
+      "mean_return_positive": 0.001879158818728055,
+      "difference": 0.0024455905455554343
+    },
+    "quintile_spread": {
+      "bottom_mean": -0.0012877310370486914,
+      "top_mean": 0.0029981536378243883,
+      "spread": 0.0042858846748730795,
+      "per_bucket_n": 2631
+    },
+    "clustered_quintile_spread": {
+      "bottom_mean": -0.0014551596092248003,
+      "top_mean": 0.0005939981819490459,
+      "spread": 0.0020491577911738463,
+      "per_bucket_n": 783
+    }
+  },
+  "q2_after_hours": {
+    "label": "q2_after_hours",
+    "event_level": {
+      "n": 13159,
+      "pearson": 0.006213025911818073,
+      "pearson_p": 0.4760610921645143,
+      "pearson_ci": [
+        -0.010874579695492841,
+        0.02329700391288662
+      ],
+      "spearman": 0.0050919483741631,
+      "spearman_p": 0.5591803722671596
+    },
+    "clustered": {
+      "n": 3917,
+      "pearson": -0.005906398055436975,
+      "pearson_p": 0.7117232372564682,
+      "pearson_ci": [
+        -0.03721820471598331,
+        0.02541699490551439
+      ],
+      "spearman": -0.011266716552400285,
+      "spearman_p": 0.4808504570526239
+    },
+    "sign_means": {
+      "n_negative": 4481,
+      "n_positive": 8678,
+      "mean_return_negative": 0.0011937474044386605,
+      "mean_return_positive": 0.0012957073611376598,
+      "difference": 0.00010195995669899931
+    },
+    "quintile_spread": {
+      "bottom_mean": 0.001340633094815332,
+      "top_mean": 0.0013455335110882898,
+      "spread": 4.9004162729579005e-06,
+      "per_bucket_n": 2631
+    },
+    "clustered_quintile_spread": {
+      "bottom_mean": 0.0015452736645428984,
+      "top_mean": 0.0015922450435141395,
+      "spread": 4.697137897124114e-05,
+      "per_bucket_n": 783
+    }
+  },
+  "q2_intraday": {
+    "label": "q2_intraday",
+    "event_level": {
+      "n": 5012,
+      "pearson": 0.0012537592378879768,
+      "pearson_p": 0.9292898280270585,
+      "pearson_ci": [
+        -0.026433753442701123,
+        0.028939349789356042
+      ],
+      "spearman": 0.003942994822244043,
+      "spearman_p": 0.7801852203581604
+    },
+    "clustered": {
+      "n": 2705,
+      "pearson": 0.00407152682001923,
+      "pearson_p": 0.8323710936301663,
+      "pearson_ci": [
+        -0.03362202773730045,
+        0.04175351505214229
+      ],
+      "spearman": 0.00952596021475191,
+      "spearman_p": 0.620442182007153
+    },
+    "sign_means": {
+      "n_negative": 1816,
+      "n_positive": 3196,
+      "mean_return_negative": 0.0012374953714760961,
+      "mean_return_positive": 0.0013099376660403235,
+      "difference": 7.244229456422743e-05
+    },
+    "quintile_spread": {
+      "bottom_mean": 0.0012214145479499858,
+      "top_mean": 0.0019289727450672702,
+      "spread": 0.0007075581971172844,
+      "per_bucket_n": 1002
+    },
+    "clustered_quintile_spread": {
+      "bottom_mean": 0.0016249065734339578,
+      "top_mean": 0.003241746088864058,
+      "spread": 0.0016168395154301,
+      "per_bucket_n": 541
+    }
+  },
+  "counts": {
+    "articles": 27014,
+    "events": 18171,
+    "after_hours": 13159,
+    "intraday": 5012
+  }
+}

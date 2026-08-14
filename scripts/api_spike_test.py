@@ -205,14 +205,48 @@ def test_polygon():
         print(f"\n===== Polygon.io =====\n  REQUEST FAILED: {e}")
 
 
-if __name__ == "__main__":
+PROVIDERS = {
+    "marketaux": test_marketaux,
+    "alphavantage": test_alphavantage,
+    "finnhub": test_finnhub,
+    "polygon": test_polygon,
+}
+
+
+def main():
+    # Window/ticker are CLI args rather than the edit-the-constants ritual the
+    # original spike used -- phase 2b re-runs this against several windows in
+    # one sitting (phase_2b_summary.md's provider question), and hand-editing
+    # constants between runs is how you end up reporting two providers measured
+    # on different windows. The module globals stay the defaults so an
+    # argument-less run reproduces the original phase 1 spike exactly.
+    global STOCK, WINDOW_START, WINDOW_END
+
+    import argparse
+    parser = argparse.ArgumentParser(description="Step-0 news API spike.")
+    parser.add_argument("--stock", default=STOCK)
+    parser.add_argument("--start", default=WINDOW_START)
+    parser.add_argument("--end", default=WINDOW_END)
+    parser.add_argument("--providers", default="ALL",
+                        help="comma-separated: " + ",".join(PROVIDERS) + ", or ALL")
+    args = parser.parse_args()
+
+    STOCK, WINDOW_START, WINDOW_END = args.stock, args.start, args.end
+    names = (list(PROVIDERS) if args.providers.strip().upper() == "ALL"
+             else [p.strip().lower() for p in args.providers.split(",") if p.strip()])
+
     print(f"Testing news APIs for {STOCK}, window {WINDOW_START} .. {WINDOW_END}")
-    print("Fill in KEYS above; comment out any provider you're not testing.")
-   # test_marketaux()
-   # test_alphavantage()
-    #test_finnhub()
-    test_polygon()
+    for name in names:
+        if name not in PROVIDERS:
+            print(f"\n===== {name} =====\n  UNKNOWN PROVIDER")
+            continue
+        PROVIDERS[name]()
+
     print("\nDone. Now: (a) compare oldest-date-reached across providers,")
     print("(b) check density is enough to avoid thin windows,")
     print("(c) confirm timestamps are present + precise, and")
     print("(d) READ the sampled articles and judge whether scores make sense.")
+
+
+if __name__ == "__main__":
+    main()

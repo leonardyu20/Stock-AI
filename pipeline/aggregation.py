@@ -9,8 +9,39 @@ from .time_windows import build_polygon_window_bounds
 # An article's recency weight halves every this many hours before the
 # reference time T -- "financial news decays fast" (phase_1_summary.md
 # Section 3). Chosen to give a meaningful gradient even within the locked
-# 2-day lookback window, not tuned against validation results.
+# 2-day lookback window, not tuned against validation results. Retained as
+# the fallback for callers that don't state a lookback; recency_half_life_hours
+# below derives it from the lookback instead.
 RECENCY_HALF_LIFE_HOURS = 24.0
+
+# The half-life is half the lookback window (phase_2b_summary.md Section 8
+# step 3). Two reasons this specific fraction, not a tuned number:
+#
+#   1. It reproduces the locked 24.0 EXACTLY at the 2-day next-day window
+#      (2 days x 24h x 0.5 = 24h), so no phase 1 or phase 2a result changes.
+#      The fix is a generalization of the existing constant, not a new value.
+#   2. It makes the weight at the far edge of the window invariant across
+#      lookbacks: an article a full lookback old always weighs 0.5^2 = 0.25,
+#      whatever the horizon. That matters because recency_weighted_sentiment
+#      is one feature name fed to models on both tracks -- under a fixed
+#      24-hour half-life it would mean "the last day of news" at next-day
+#      scale and "today only, the rest crushed to ~0" at swing scale (a
+#      10-day-old article in a 20-day window weighs 0.5^10 ~ 0.001), i.e.
+#      the same column would silently describe different things per track.
+HALF_LIFE_LOOKBACK_FRACTION = 0.5
+
+
+def recency_half_life_hours(lookback_days=None):
+    """Half-life in hours for a given lookback window, in days.
+
+    Falls back to RECENCY_HALF_LIFE_HOURS when the lookback is unknown or
+    non-positive -- a zero lookback would otherwise divide by zero in
+    _recency_weight, and silently returning a degenerate weight is worse than
+    using the documented default.
+    """
+    if not lookback_days or lookback_days <= 0:
+        return RECENCY_HALF_LIFE_HOURS
+    return lookback_days * 24.0 * HALF_LIFE_LOOKBACK_FRACTION
 
 
 def _recency_weight(article_time, reference_dt, half_life_hours=RECENCY_HALF_LIFE_HOURS):
@@ -33,8 +64,9 @@ class SentimentAggregator:
         trustworthy signal than the same mean produced by wildly disagreeing
         articles.
       - recency_weighted_sentiment: mean sentiment weighted by exponential
-        decay from each article's timestamp to the reference time T (see
-        RECENCY_HALF_LIFE_HOURS).
+        decay from each article's timestamp to the reference time T, with a
+        half-life scaled to the caller's lookback window (see
+        recency_half_life_hours).
       - mean_positive_prob/mean_negative_prob/mean_neutral_prob: FinBERT's
         raw 3-way distribution, averaged across the window. NOTE:
         mean_sentiment == mean_positive_prob - mean_negative_prob EXACTLY (by
@@ -57,11 +89,21 @@ class SentimentAggregator:
     worth revisiting once enough time passes for full-block coverage.
     """
 
-    def aggregate(self, scored_articles, reference_time):
+    def aggregate(self, scored_articles, reference_time, lookback_days=None):
         """Returns a feature dict, or None if no article had a usable score.
 
         reference_time: decision time T (str 'YYYY-MM-DD' or datetime) that
         recency weights are computed relative to.
+
+        lookback_days: the window the caller gathered articles over, used to
+        scale the recency half-life (recency_half_life_hours). Deliberately a
+        per-call argument rather than a constructor one: GridSearchRunner
+        mutates config.LOOKBACK_DAYS mid-run (pipeline/grid_search.py) while a
+        DatasetBuilder holds one aggregator for its whole lifetime, so a
+        half-life fixed at construction would keep the pre-sweep value and
+        silently desync from the window actually being aggregated -- the same
+        stale-copy trap config.py's own module docstring warns about. Omitting
+        it falls back to RECENCY_HALF_LIFE_HOURS.
         """
         usable = [a for a in scored_articles if a["sentiment"] is not None]
         if not usable:
@@ -69,7 +111,8 @@ class SentimentAggregator:
 
         scores = [a["sentiment"] for a in usable]
         reference_dt = build_polygon_window_bounds(reference_time, reference_time)[1]
-        weights = [_recency_weight(a.get("time"), reference_dt) for a in usable]
+        half_life = recency_half_life_hours(lookback_days)
+        weights = [_recency_weight(a.get("time"), reference_dt, half_life_hours=half_life) for a in usable]
         weight_total = sum(weights)
         weighted_mean = (
             sum(w * s for w, s in zip(weights, scores)) / weight_total

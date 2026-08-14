@@ -69,6 +69,78 @@ PHASE2_DATE_BLOCKS = {
     "test": ("2025-01-01", "2026-08-03"),
 }
 
+# Phase 2b's own splits (phase_2b_summary.md Section 4) -- two of them,
+# because the two tracks have opposite binding constraints, which guardrail 2
+# already allows (independent per-track decisions on a shared calendar).
+# Neither reuses PHASE2_DATE_BLOCKS: that block starts in 2012, and no
+# sentiment coverage exists before mid-2022 at usable density.
+#
+# Next-day is bounded by article DENSITY. Polygon's coverage breaks in
+# 2024-08 (pooled mean relevant articles per 2-day window drops 8.8 -> 3.0
+# and never recovers; AAPL falls to 0.9 by 2025), so 2-day windows are only
+# trustworthy through mid-2024. Daily sampling means the short range still
+# gives 271/167/85 distinct decision dates.
+PHASE2B_NEXT_DAY_DATE_BLOCKS = {
+    "train": ("2022-07-01", "2023-07-31"),
+    "validation": ("2023-08-01", "2024-03-31"),
+    "test": ("2024-04-01", "2024-07-31"),
+}
+
+# Swing is bounded by DISTINCT-DATE COUNT instead, and pulls the other way.
+# Its decision dates are non-overlapping (dates[::horizon]) and
+# min_samples_per_fold=20 counts distinct dates, not rows, so pooling seven
+# tickers doesn't help clear the floor -- it needs calendar length, which
+# means using the full news range despite its thinner second half (a 5-day
+# window tolerates that far better than a 2-day one: AAPL 60.1% non-empty
+# vs. ~40%). Validation is deliberately allocated a larger share than phase
+# 1's or 2a's splits give it, purely to reach 20+ distinct dates per fold:
+# 71 spaced dates -> 23/fold at N_FOLDS=3. Horizon 5 ONLY -- the same split
+# yields 11/fold at h=10 and 5/fold at h=20, and no reallocation of a
+# 4.1-year range fixes that (h=20 would need ~4.8 years of validation block
+# alone). Accepted confound, recorded before running: train is dense-era,
+# validation/test are thin-era, so a null result there can't separate "no
+# edge" from "features degraded" (phase_2b_summary.md Section 4).
+PHASE2B_SWING_DATE_BLOCKS = {
+    "train": ("2022-07-01", "2024-07-31"),
+    "validation": ("2024-08-01", "2025-12-31"),
+    "test": ("2026-01-01", "2026-08-13"),
+}
+PHASE2B_SWING_HORIZON = 5
+
+# NYSE sessions that close at 13:00 ET instead of 16:00, over phase 2b's full
+# range. These are EXCLUDED from 2b's decision dates (phase_2b_summary.md
+# Section 6): prices/labels.py's MARKET_CLOSE is a flat 16:00, so on these days
+# the news window runs three hours past the session's real close -- meaning
+# articles published after the price a trade would have filled at land in that
+# date's feature window. That is genuine look-ahead, inherited from phase 1's
+# timing rather than introduced here.
+#
+# Excluding the dates is deliberately a FILTER, not a redefinition: every
+# surviving row's features stay bit-for-bit identical to what phase 1 and 2a
+# produce, which matters because Section 5's bar compares a combined model
+# against phase 1's own sentiment-only baseline. Making MARKET_CLOSE per-date
+# instead is the real fix and is planned for 2c (Section 8, step B) -- it would
+# change feature values on these days, so it is not a silent mid-phase edit.
+#
+# Generated, not hand-written: exchange_calendars 4.13.2, calendar XNYS,
+# schedule over 2022-07-01..2026-08-13, keeping every session whose close is
+# not 16:00 ET. Hand-listing these is a trap -- the rules have edge cases that
+# are easy to get confidently wrong (2026-07-03 is NOT here because July 4
+# falls on a Saturday that year, making it a full holiday; 2022-12-23 is not
+# an early close either). Regenerate this list when the range extends past
+# 2026-08-13; it is not open-ended.
+EARLY_CLOSE_DATES = frozenset({
+    "2022-11-25",  # day after Thanksgiving
+    "2023-07-03",  # day before Independence Day
+    "2023-11-24",  # day after Thanksgiving
+    "2024-07-03",  # day before Independence Day
+    "2024-11-29",  # day after Thanksgiving
+    "2024-12-24",  # Christmas Eve
+    "2025-07-03",  # day before Independence Day
+    "2025-11-28",  # day after Thanksgiving
+    "2025-12-24",  # Christmas Eve
+})
+
 PEER_RELATIVE_DEADBAND = 0.00373  # locked per phase_2_summary.md Section 8:
 # the deadband for the next-day track's peer-relative label variant
 # (stock_return - mean(pool_return), pool mean includes the stock itself --

@@ -2,7 +2,35 @@
 
 **Phase 2a is closed.** See Section 10 for the final verdict across all
 three tracks (93 trials, no quant-only edge found) before reading the
-session-by-session detail below. Phase 2b (`phase_2b_summary.md`) is next.
+session-by-session detail below.
+
+**Project status update (written after phase 2b closed).** Phase 2b
+(`phase_2b_summary.md`) ran and closed: 26 combined quant+sentiment trials,
+none cleared. A follow-up event study there (its Section 7b) found the result
+that explains all three phases at once — **news sentiment is real but fully
+priced by the opening bell**: it correlates with the overnight move
+*containing* an article (+0.0385 clustered, p=0.016; 24.5 bp between positive
+and negative sentiment) and not at all with the move after the first tradeable
+moment (+0.006 event-level, quintile spread +0.00000). **Phase 2c (paper
+trading via Alpaca) is cancelled** — no candidate was ever locked from
+validation in any phase, and the one measurable signal is spent before a daily
+strategy could act on it. See `phase_2b_summary.md` Section 11.
+
+**Two things in THIS document are affected and are open work:**
+- **This phase's Lasso arms are probably degenerate, not negative.** Phase 2b
+  found that `Lasso()` at its default `alpha=1.0`, on `StandardScaler`-ed
+  features against ~0.01-scale returns, shrinks every coefficient to zero —
+  producing a constant prediction and an undefined IC, which is a non-result
+  rather than a null. This document's regression trials used the same defaults
+  on the same return scale (decision C, kept deliberately untuned). If they
+  were degenerate too, then "93 trials, no edge" overstates the evidence in
+  exactly the way phase 2b's "0/26" did before it was examined. **Auditing
+  this is the highest-priority open item in the project**, because it concerns
+  the accuracy of this document's own record rather than the search for an
+  edge.
+- **Guardrail 13 below (live/paper trading as the final check) will not be
+  exercised.** The principle stands; there is simply nothing to put through
+  it. It is annotated, not removed.
 
 **Status as of this document:** Phase 1 (`phase_1_summary.md`) found no
 news-sentiment edge over "always predict up" for AAPL, individually or
@@ -27,11 +55,12 @@ documented economic mechanism, and a **swing** track (5-20 trading days)
 testing whether a longer window reduces noise in both the price signals
 and (if ever revisited) phase 1's news-sentiment aggregation.
 
-**Phase naming.** The project's overall phase 2 has three parts: **2a** —
-build and validate a quant-only (price-based) model (this document); **2b**
-— integrate that quant model with phase 1's news/sentiment model; **2c** —
-paper trading via Alpaca. 2b and 2c are separate, later phases, out of
-scope for this document.
+**Phase naming.** The project's overall phase 2 was planned in three parts:
+**2a** — build and validate a quant-only (price-based) model (this document);
+**2b** — integrate that quant model with phase 1's news/sentiment model
+(closed, no edge); **2c** — paper trading via Alpaca (**cancelled**, see the
+status update above). 2b and 2c were separate, later phases, out of scope for
+this document as written.
 
 This document is the phase-2a companion to `phase_1_summary.md` — same
 project, same non-negotiable guardrails (Section 9 here mirrors phase 1's
@@ -1304,10 +1333,14 @@ measure portfolio return vs. pool average), not a baseline that fits the
 existing per-ticker up/down harness — deferred to its own session, same
 reasoning as the long-horizon track's rotation candidate (both also carry
 the same small-universe caveat). Sentiment needs `SentimentAggregator`'s
-recency half-life fixed first (hardcoded for phase 1's 2-day window) plus
-its own scope decision (sentiment data likely only covers AAPL, not the
-pooled Big Seven) — a different kind of change from this pass's pure
-price-rule sweep, left for its own session.
+recency half-life fixed first (hardcoded for phase 1's 2-day window) —
+**correction to an earlier note in this document**: phase 1 already
+fetched, scored, and aggregated sentiment for all seven Big-Seven tickers,
+not just AAPL (`phase_1_summary.md`'s multi-stock-expansion session), so
+the swing-window gap is purely the aggregation window itself (needs
+re-aggregating at 5-20 days, not a re-fetch for 6 more tickers) — a
+different kind of change from this pass's pure price-rule sweep, left for
+its own session regardless.
 
 **Two candidates needed a design decision the summary hadn't resolved**:
 - **Volatility squeeze/breakout**: the literature's claim (a volatility
@@ -1568,7 +1601,11 @@ from here forward, not optional per-track judgment calls:
     important, not less, given how much larger the search space is.
 13. **Live/paper trading (2c) remains the final, strongest check.** Nothing
     above replaces it — everything above is what makes reaching it mean
-    something.
+    something. *(Annotated after phase 2b: 2c is cancelled, because no phase
+    ever produced a candidate to put through this check. The guardrail is not
+    retracted — it stays in force for any future phase that does. What
+    changed is that this project never reached it, not that reaching it
+    stopped mattering.)*
 14. **Cross-sectional features must recompute their pool average per date,
     never globally.** `relative_momentum_10d` (Section 8, step 3) and the
     swing/long-horizon rotation signals all mix multiple tickers' data for
