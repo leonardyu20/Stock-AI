@@ -4,3 +4,16 @@ __pycache__/
 models/
 data/results/_quant_rows_cache.pkl
 *.pyc
+
+# Rebuildable caches and bulk artifacts -- kept on disk, out of version control.
+# pipeline.db is 64M of fetched articles, FinBERT scores and price bars; it is a
+# cache, not a source. Rebuilding costs API budget (158+ paced requests) rather
+# than being impossible, so keep local backups -- git is no longer holding it.
+pipeline.db
+# Full row dumps regenerable from pipeline.db in ~3 min via
+# scripts.build_phase2b_datasets. The small *_results.json records stay TRACKED
+# deliberately: they are the project's trial record, cited by both summaries and
+# the evidence base for phase 2a's audit.
+data/results/phase2b_next_day_rows.json
+data/results/phase2b_swing_rows.json
+data/backups/
