@@ -19,19 +19,29 @@ open the provider's current API docs and fix the adapter — the four checks
 stay the same regardless.
 """
 
-import requests
+import os
 from datetime import datetime, timezone
+
+import requests
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"          # one liquid, heavily-covered ticker
 WINDOW_START = "2021-08-03"   # a specific past window, >1 year back ideally
 WINDOW_END   = "2021-08-09"
 
+# From the environment, never hardcoded. All four literals that used to sit
+# here were committed to git history and pushed, so they must be revoked at
+# each provider rather than just deleted from this file. Export whichever ones
+# you actually need; a provider with no key reports a failed request, which is
+# also how this harness reports a provider that has stopped working:
+#
+#     export POLYGON_API_KEY="..."      MARKETAUX_API_KEY="..."
+#     export ALPHAVANTAGE_API_KEY="..." FINNHUB_API_KEY="..."
 KEYS = {
-    "marketaux":     "GRbfA27Ihr1l8d4sopmrLYDG73zGPfTwtb5HahuJ",
-    "alphavantage":  "16AASP1N06LU8UT5",
-    "finnhub":       "d9h1t0hr01qhv00ke6cgd9h1t0hr01qhv00ke6d0",
-    "polygon":       "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT",
+    "marketaux":     os.environ.get("MARKETAUX_API_KEY", ""),
+    "alphavantage":  os.environ.get("ALPHAVANTAGE_API_KEY", ""),
+    "finnhub":       os.environ.get("FINNHUB_API_KEY", ""),
+    "polygon":       os.environ.get("POLYGON_API_KEY", ""),
 }
 # --------------------------------------------------------------------------
 
@@ -205,14 +215,48 @@ def test_polygon():
         print(f"\n===== Polygon.io =====\n  REQUEST FAILED: {e}")
 
 
-if __name__ == "__main__":
+PROVIDERS = {
+    "marketaux": test_marketaux,
+    "alphavantage": test_alphavantage,
+    "finnhub": test_finnhub,
+    "polygon": test_polygon,
+}
+
+
+def main():
+    # Window/ticker are CLI args rather than the edit-the-constants ritual the
+    # original spike used -- phase 2b re-runs this against several windows in
+    # one sitting (phase_2b_summary.md's provider question), and hand-editing
+    # constants between runs is how you end up reporting two providers measured
+    # on different windows. The module globals stay the defaults so an
+    # argument-less run reproduces the original phase 1 spike exactly.
+    global STOCK, WINDOW_START, WINDOW_END
+
+    import argparse
+    parser = argparse.ArgumentParser(description="Step-0 news API spike.")
+    parser.add_argument("--stock", default=STOCK)
+    parser.add_argument("--start", default=WINDOW_START)
+    parser.add_argument("--end", default=WINDOW_END)
+    parser.add_argument("--providers", default="ALL",
+                        help="comma-separated: " + ",".join(PROVIDERS) + ", or ALL")
+    args = parser.parse_args()
+
+    STOCK, WINDOW_START, WINDOW_END = args.stock, args.start, args.end
+    names = (list(PROVIDERS) if args.providers.strip().upper() == "ALL"
+             else [p.strip().lower() for p in args.providers.split(",") if p.strip()])
+
     print(f"Testing news APIs for {STOCK}, window {WINDOW_START} .. {WINDOW_END}")
-    print("Fill in KEYS above; comment out any provider you're not testing.")
-   # test_marketaux()
-   # test_alphavantage()
-    #test_finnhub()
-    test_polygon()
+    for name in names:
+        if name not in PROVIDERS:
+            print(f"\n===== {name} =====\n  UNKNOWN PROVIDER")
+            continue
+        PROVIDERS[name]()
+
     print("\nDone. Now: (a) compare oldest-date-reached across providers,")
     print("(b) check density is enough to avoid thin windows,")
     print("(c) confirm timestamps are present + precise, and")
     print("(d) READ the sampled articles and judge whether scores make sense.")
+
+
+if __name__ == "__main__":
+    main()

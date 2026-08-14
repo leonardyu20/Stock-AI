@@ -1,5 +1,80 @@
 # Project: Phase 2a — Quant-Only (Price-Based) Model
 
+**Phase 2a is closed.** See Section 10 for the final verdict across all
+three tracks (93 trials, no quant-only edge found) before reading the
+session-by-session detail below.
+
+**Project status update (written after phase 2b closed).** Phase 2b
+(`phase_2b_summary.md`) ran and closed: 26 combined quant+sentiment trials,
+none cleared. A follow-up event study there (its Section 7b) found the result
+that explains all three phases at once — **news sentiment is real but fully
+priced by the opening bell**: it correlates with the overnight move
+*containing* an article (+0.0385 clustered, p=0.016; 24.5 bp between positive
+and negative sentiment) and not at all with the move after the first tradeable
+moment (+0.006 event-level, quintile spread +0.00000). **Phase 2c (paper
+trading via Alpaca) is cancelled** — no candidate was ever locked from
+validation in any phase, and the one measurable signal is spent before a daily
+strategy could act on it. See `phase_2b_summary.md` Section 11.
+
+**Guardrail 13 below (live/paper trading as the final check) will not be
+exercised.** The principle stands; there is simply nothing to put through it.
+It is annotated, not removed.
+
+---
+
+### AUDIT (run after phase 2b): most of this phase's model-search trials produced no measurement
+
+Phase 2b found its own Lasso arms degenerate and flagged that this phase used
+the same settings. The audit was run against the recorded results in
+`data/results/`, and it confirmed that — and found something larger.
+
+**Of the 60 model-search trials recorded across the three tracks, 20 (33%)
+produced a usable number.** The other 40 failed in two distinct ways:
+
+| Track | Trials | Informative | Degenerate (constant prediction) | Zero folds evaluated |
+|---|---|---|---|---|
+| Next-day | 12 | 8 | 4 | 0 |
+| Swing | 24 | 12 | 4 | 8 |
+| Long-horizon | 24 | **0** | 0 | **24** |
+
+**Failure 1 — Lasso degeneracy (8 trials), mechanism confirmed directly.**
+Refitting `Pipeline([StandardScaler, Lasso()])` on this phase's own cached
+rows (22,176 of them): **0 of 16 coefficients non-zero**, prediction variance
+1.9e-37, every prediction exactly equal to the training mean. At `alpha=1.0`
+against a target whose mean |return| is 0.0147, the L1 penalty dominates
+completely. The recorded ICs of `None` and ~1e-18 were floating-point noise
+around a constant, not weak signal. Scale-appropriate alphas confirm the
+diagnosis: `alpha=0.001` recovers 1 of 16 coefficients, `alpha=0.0001`
+recovers 8.
+
+**Failure 2 — no folds evaluated (32 trials), and this is the bigger one.**
+Every fold fell below the 20-distinct-date sample floor and was excluded, so
+the trial evaluated nothing at all. **All 24 long-horizon model-search trials
+failed this way** — that track's model search contributed literally zero
+measurements. The 8 swing cases are its h=20 horizon, where a 3-year
+validation block yields ~37 non-overlapping decision dates, ~12 per fold.
+
+**What this does and does not change.** It does *not* reverse the conclusion:
+no quant-only edge was found, and nothing here hides a positive result — an
+excluded fold and a constant prediction are both non-measurements, not
+suppressed wins. The harness behaved correctly throughout, excluding and
+recording rather than silently averaging. What it changes is the **strength of
+the evidence**: "93 trials, no edge" reads as 93 tests that came back
+negative, when a large share of the model-search half never produced a test.
+The honest statement is that the quant-only conclusion rests on the rule-based
+signal searches plus roughly 20 informative model-search trials — still a
+negative result, but a materially weaker one than the headline count implies.
+
+This is the same correction phase 2b applied to its own "0/26" (really 0/13),
+found by the same question: *how many of these trials could have produced a
+signal at all?* Worth asking of any trial count in this project.
+
+**Follow-on work, not done:** re-running the 8 degenerate Lasso arms with a
+scale-appropriate alpha would be 8 NEW trials under guardrail 3 and needs its
+own pre-registration. The 32 zero-fold trials cannot be rescued by tuning —
+they need more independent observations than the data affords, which is the
+same wall phase 2b hit (its Section 7a).
+
 **Status as of this document:** Phase 1 (`phase_1_summary.md`) found no
 news-sentiment edge over "always predict up" for AAPL, individually or
 pooled across the Big Seven. This phase (2a) builds and validates a
@@ -23,11 +98,12 @@ documented economic mechanism, and a **swing** track (5-20 trading days)
 testing whether a longer window reduces noise in both the price signals
 and (if ever revisited) phase 1's news-sentiment aggregation.
 
-**Phase naming.** The project's overall phase 2 has three parts: **2a** —
-build and validate a quant-only (price-based) model (this document); **2b**
-— integrate that quant model with phase 1's news/sentiment model; **2c** —
-paper trading via Alpaca. 2b and 2c are separate, later phases, out of
-scope for this document.
+**Phase naming.** The project's overall phase 2 was planned in three parts:
+**2a** — build and validate a quant-only (price-based) model (this document);
+**2b** — integrate that quant model with phase 1's news/sentiment model
+(closed, no edge); **2c** — paper trading via Alpaca (**cancelled**, see the
+status update above). 2b and 2c were separate, later phases, out of scope for
+this document as written.
 
 This document is the phase-2a companion to `phase_1_summary.md` — same
 project, same non-negotiable guardrails (Section 9 here mirrors phase 1's
@@ -1300,10 +1376,14 @@ measure portfolio return vs. pool average), not a baseline that fits the
 existing per-ticker up/down harness — deferred to its own session, same
 reasoning as the long-horizon track's rotation candidate (both also carry
 the same small-universe caveat). Sentiment needs `SentimentAggregator`'s
-recency half-life fixed first (hardcoded for phase 1's 2-day window) plus
-its own scope decision (sentiment data likely only covers AAPL, not the
-pooled Big Seven) — a different kind of change from this pass's pure
-price-rule sweep, left for its own session.
+recency half-life fixed first (hardcoded for phase 1's 2-day window) —
+**correction to an earlier note in this document**: phase 1 already
+fetched, scored, and aggregated sentiment for all seven Big-Seven tickers,
+not just AAPL (`phase_1_summary.md`'s multi-stock-expansion session), so
+the swing-window gap is purely the aggregation window itself (needs
+re-aggregating at 5-20 days, not a re-fetch for 6 more tickers) — a
+different kind of change from this pass's pure price-rule sweep, left for
+its own session regardless.
 
 **Two candidates needed a design decision the summary hadn't resolved**:
 - **Volatility squeeze/breakout**: the literature's claim (a volatility
@@ -1503,7 +1583,20 @@ from here forward, not optional per-track judgment calls:
 2. **Each track gets its own sealed test block**, touched exactly once, at
    the end, independently of the other tracks'. Once a decision is locked
    from validation, it is never revisited using test performance — not even
-   "just a quick check."
+   "just a quick check." **Clarified at the end of this phase**: in
+   practice, all three tracks share the same calendar range
+   (`PHASE2_DATE_BLOCKS["test"]`, 2025-01-01 onward), not three distinct
+   date ranges. That's fine — "independently" means each track's *decision*
+   to check its own test-block performance is made on its own terms (its
+   own locked, validation-only-selected candidate, its own timing), not
+   that the calendar dates themselves must differ. What this guardrail
+   actually forbids is using one track's test-block result to inform
+   another's still-open decision, or touching any track's test block before
+   that track has a real candidate locked from validation alone — neither
+   has happened; no track has touched its test block at all. Recorded here
+   explicitly rather than left implicit, since it never came up in practice
+   (no candidate ever reached this point) but should be settled before one
+   does, not decided in the moment.
 3. **Count the trials, across all tracks combined.** With this many
    signal/target/scope combinations, track how many independent evaluations
    have been run and weigh any "win" accordingly (the same logic behind the
@@ -1551,7 +1644,11 @@ from here forward, not optional per-track judgment calls:
     important, not less, given how much larger the search space is.
 13. **Live/paper trading (2c) remains the final, strongest check.** Nothing
     above replaces it — everything above is what makes reaching it mean
-    something.
+    something. *(Annotated after phase 2b: 2c is cancelled, because no phase
+    ever produced a candidate to put through this check. The guardrail is not
+    retracted — it stays in force for any future phase that does. What
+    changed is that this project never reached it, not that reaching it
+    stopped mattering.)*
 14. **Cross-sectional features must recompute their pool average per date,
     never globally.** `relative_momentum_10d` (Section 8, step 3) and the
     swing/long-horizon rotation signals all mix multiple tickers' data for
@@ -1563,3 +1660,57 @@ from here forward, not optional per-track judgment calls:
     scored using pool information from dates that hadn't happened yet —
     genuine look-ahead leakage, introduced by the pooling step itself, not
     by any individual ticker's signal.
+
+---
+
+## 10. Phase 2a conclusion
+
+**93 trials, three tracks, one consistent verdict: no quant-only,
+price-based signal found a real edge over "always predict up" on the Big
+Seven, at any horizon tested.**
+
+| Track | Rule-based validation | Feature builder + regularized model | Return-based benchmark |
+|---|---|---|---|
+| Next-day | 4 rule families, preliminary (Section 7) — no edge | 12 trials — 11/12 no edge; 1 (`overnight_return`×XGBoost) cleared the bar in every fold, but never acted on (trial #10/12; mean IC above the realistic range; strongest in 2023-2024) | — |
+| Long-horizon | 12 trials (momentum, mean-reversion, 52-week high/low, 200d trend filter) — no edge, any horizon | 24 trials — closed as not viable (2 real bugs found and fixed; every horizon left with 1-6 independent validation dates per fold, too thin to trust regardless) | Done — pooled buy-and-hold: **+21.49% CAGR, 0.768 Sharpe** (2022-2024), beating every signal tested in this track |
+| Swing | 21 trials (momentum, reversal, MA crossover ×2, MACD, breakout, squeeze) — no edge, any horizon | 24 trials — 20d excluded by the sample floor as anticipated; none of the remaining 16 (5d/10d) clear the bar | — |
+
+**What this means, plainly:** the Big Seven's 2012-2024 span — and
+especially the 2022-2024 validation window — was an unusually strong,
+persistent bull run for exactly the most heavily-traded, most-analyzed
+mega-cap names in the market. That combination (a strong dominant trend +
+a small, correlated, efficiently-priced universe) is the leading,
+best-evidenced explanation for why every rule-based signal, every
+regularized model, and even the deferred candidates' own reasoning (small-
+universe caveat on low-vol/rotation) point the same direction — not a
+failure of the testing discipline. The long-horizon buy-and-hold figure
+makes this concrete: the passive alternative beat every active signal
+tested against it.
+
+**The one exception is explicitly not a finding.** Trial #10 of the
+next-day track's 12 cleared the pre-registered bar in every walk-forward
+fold — the only result across 93 trials to do so — but three caveats
+(multiple-comparisons burden at trial #10/12; mean IC (0.060) above the
+stated realistic ceiling (0.02-0.05); an upward trend concentrated in the
+2023-2024 regime) keep it short of a locked candidate. It was investigated
+(feature importances: no single dominant feature, consistent top features
+across folds) but never acted on. No sealed test block, in any track, has
+been touched.
+
+**Deliberately deferred, not abandoned:** cross-sectional rotation (both
+tracks) and long-horizon low-vol both hinge on the same small-universe
+caveat (7 correlated mega-caps vs. the hundreds of names this style of
+research typically needs) — revisiting the ticker universe would need to
+happen before either is worth another pass. Swing-window sentiment is out
+of scope for this phase entirely (needs a code fix in
+`SentimentAggregator` and belongs to a quant+sentiment discussion, not a
+quant-only one).
+
+**Where phase 2b starts from:** exploratory across the board, not scoped
+to trial 10 specifically — neither phase 1's sentiment-alone work nor
+2a's quant-alone work found an edge, so 2b's own hypothesis needs to be
+built from that position, not from treating trial 10 as a settled
+foundation to layer sentiment onto. Documented separately in
+`phase_2b_summary.md`, following this document's own relationship to
+`phase_1_summary.md` — a companion, not a merge, with guardrails carried
+over unchanged and conclusions referenced rather than re-derived.

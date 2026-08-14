@@ -1,0 +1,1218 @@
+[
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 289,
+        "decision_date_count": 56,
+        "model_accuracy": 0.42214532871972316,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.47750865051903113,
+          "AlwaysUpRowBaseline": 0.4982698961937716,
+          "MomentumRowBaseline": 0.47750865051903113,
+          "SentimentOnlyRowBaseline": 0.532871972318339
+        },
+        "delta_over_always_up": -0.07612456747404844,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 290,
+        "decision_date_count": 55,
+        "model_accuracy": 0.496551724137931,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5241379310344828,
+          "AlwaysUpRowBaseline": 0.596551724137931,
+          "MomentumRowBaseline": 0.503448275862069,
+          "SentimentOnlyRowBaseline": 0.5206896551724138
+        },
+        "delta_over_always_up": -0.09999999999999998,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 278,
+        "decision_date_count": 55,
+        "model_accuracy": 0.5539568345323741,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.48201438848920863,
+          "AlwaysUpRowBaseline": 0.5611510791366906,
+          "MomentumRowBaseline": 0.5503597122302158,
+          "SentimentOnlyRowBaseline": 0.579136690647482
+        },
+        "delta_over_always_up": -0.007194244604316502,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.06110627069278831,
+    "min_delta_over_always_up": -0.09999999999999998,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "label_direction",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 289,
+        "decision_date_count": 56,
+        "model_accuracy": 0.49480968858131485,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5363321799307958,
+          "AlwaysUpRowBaseline": 0.4982698961937716,
+          "MomentumRowBaseline": 0.47750865051903113,
+          "SentimentOnlyRowBaseline": 0.532871972318339
+        },
+        "delta_over_always_up": -0.003460207612456745,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 290,
+        "decision_date_count": 55,
+        "model_accuracy": 0.5379310344827586,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4896551724137931,
+          "AlwaysUpRowBaseline": 0.596551724137931,
+          "MomentumRowBaseline": 0.503448275862069,
+          "SentimentOnlyRowBaseline": 0.5206896551724138
+        },
+        "delta_over_always_up": -0.05862068965517242,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 278,
+        "decision_date_count": 55,
+        "model_accuracy": 0.5251798561151079,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4892086330935252,
+          "AlwaysUpRowBaseline": 0.5611510791366906,
+          "MomentumRowBaseline": 0.5503597122302158,
+          "SentimentOnlyRowBaseline": 0.579136690647482
+        },
+        "delta_over_always_up": -0.03597122302158273,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.032684040096403966,
+    "min_delta_over_always_up": -0.05862068965517242,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "label_direction",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 276,
+        "decision_date_count": 56,
+        "model_accuracy": 0.47101449275362317,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4384057971014493,
+          "AlwaysUpRowBaseline": 0.5181159420289855,
+          "MomentumRowBaseline": 0.5579710144927537,
+          "SentimentOnlyRowBaseline": 0.5398550724637681
+        },
+        "delta_over_always_up": -0.047101449275362306,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 261,
+        "decision_date_count": 55,
+        "model_accuracy": 0.5057471264367817,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5210727969348659,
+          "AlwaysUpRowBaseline": 0.47509578544061304,
+          "MomentumRowBaseline": 0.5517241379310345,
+          "SentimentOnlyRowBaseline": 0.4827586206896552
+        },
+        "delta_over_always_up": 0.03065134099616862,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 283,
+        "decision_date_count": 55,
+        "model_accuracy": 0.4628975265017668,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5441696113074205,
+          "AlwaysUpRowBaseline": 0.5229681978798587,
+          "MomentumRowBaseline": 0.558303886925795,
+          "SentimentOnlyRowBaseline": 0.5441696113074205
+        },
+        "delta_over_always_up": -0.06007067137809191,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.025506926552428533,
+    "min_delta_over_always_up": -0.06007067137809191,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "label_peer_relative",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 276,
+        "decision_date_count": 56,
+        "model_accuracy": 0.5,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5398550724637681,
+          "AlwaysUpRowBaseline": 0.5181159420289855,
+          "MomentumRowBaseline": 0.5579710144927537,
+          "SentimentOnlyRowBaseline": 0.5398550724637681
+        },
+        "delta_over_always_up": -0.018115942028985477,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 261,
+        "decision_date_count": 55,
+        "model_accuracy": 0.5095785440613027,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.524904214559387,
+          "AlwaysUpRowBaseline": 0.47509578544061304,
+          "MomentumRowBaseline": 0.5517241379310345,
+          "SentimentOnlyRowBaseline": 0.4827586206896552
+        },
+        "delta_over_always_up": 0.03448275862068961,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 283,
+        "decision_date_count": 55,
+        "model_accuracy": 0.46996466431095407,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4416961130742049,
+          "AlwaysUpRowBaseline": 0.5229681978798587,
+          "MomentumRowBaseline": 0.558303886925795,
+          "SentimentOnlyRowBaseline": 0.5441696113074205
+        },
+        "delta_over_always_up": -0.05300353356890464,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.012212238992400168,
+    "min_delta_over_always_up": -0.05300353356890464,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "label_peer_relative",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 386,
+        "decision_date_count": 56,
+        "rmse": 0.020821534356247607,
+        "information_coefficient": null,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 381,
+        "decision_date_count": 55,
+        "rmse": 0.018583735492448204,
+        "information_coefficient": 5.08944005434964e-18,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 384,
+        "decision_date_count": 55,
+        "rmse": 0.023907835796556996,
+        "information_coefficient": null,
+        "fold_size": 384
+      }
+    ],
+    "mean_rmse": 0.0211043685484176,
+    "mean_information_coefficient": 5.08944005434964e-18,
+    "min_information_coefficient": 5.08944005434964e-18,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "return",
+    "model": "lasso"
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 386,
+        "decision_date_count": 56,
+        "rmse": 0.02100353405994871,
+        "information_coefficient": 0.028017487305690703,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 381,
+        "decision_date_count": 55,
+        "rmse": 0.019159258741315858,
+        "information_coefficient": -0.08660579985159188,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 384,
+        "decision_date_count": 55,
+        "rmse": 0.02392197134051599,
+        "information_coefficient": 0.06090487512756109,
+        "fold_size": 384
+      }
+    ],
+    "mean_rmse": 0.021361588047260186,
+    "mean_information_coefficient": 0.0007721875272199719,
+    "min_information_coefficient": -0.08660579985159188,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "return",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 386,
+        "decision_date_count": 56,
+        "rmse": 0.01438715714181542,
+        "information_coefficient": null,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 381,
+        "decision_date_count": 55,
+        "rmse": 0.01311571777051942,
+        "information_coefficient": null,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 384,
+        "decision_date_count": 55,
+        "rmse": 0.019399799178835306,
+        "information_coefficient": null,
+        "fold_size": 384
+      }
+    ],
+    "mean_rmse": 0.015634224697056717,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "peer_relative_return",
+    "model": "lasso"
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 386,
+        "decision_date_count": 56,
+        "rmse": 0.014511238613190654,
+        "information_coefficient": 0.009574570230545606,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 381,
+        "decision_date_count": 55,
+        "rmse": 0.013330461678799296,
+        "information_coefficient": -0.024262259779130577,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 384,
+        "decision_date_count": 55,
+        "rmse": 0.019449157605552807,
+        "information_coefficient": 0.03688311696953275,
+        "fold_size": 384
+      }
+    ],
+    "mean_rmse": 0.01576361929918092,
+    "mean_information_coefficient": 0.007398475806982594,
+    "min_information_coefficient": -0.024262259779130577,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "peer_relative_return",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "overnight_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 386,
+        "decision_date_count": 56,
+        "rmse": 0.012559663975757416,
+        "information_coefficient": null,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 381,
+        "decision_date_count": 55,
+        "rmse": 0.010428914116760332,
+        "information_coefficient": null,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 384,
+        "decision_date_count": 55,
+        "rmse": 0.016444934395709553,
+        "information_coefficient": null,
+        "fold_size": 384
+      }
+    ],
+    "mean_rmse": 0.013144504162742434,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "overnight_return",
+    "model": "lasso"
+  },
+  {
+    "target_column": "overnight_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 386,
+        "decision_date_count": 56,
+        "rmse": 0.012872561447956172,
+        "information_coefficient": 0.04063572068003584,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 381,
+        "decision_date_count": 55,
+        "rmse": 0.010918131824729243,
+        "information_coefficient": -0.12251013226367563,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 384,
+        "decision_date_count": 55,
+        "rmse": 0.016254163947518913,
+        "information_coefficient": 0.1617912560707708,
+        "fold_size": 384
+      }
+    ],
+    "mean_rmse": 0.013348285740068109,
+    "mean_information_coefficient": 0.026638948162377003,
+    "min_information_coefficient": -0.12251013226367563,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "A_stacked",
+    "target": "overnight_return",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 151,
+        "decision_date_count": 54,
+        "model_accuracy": 0.4503311258278146,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5165562913907285,
+          "AlwaysUpRowBaseline": 0.4304635761589404,
+          "MomentumRowBaseline": 0.4768211920529801,
+          "SentimentOnlyRowBaseline": 0.4503311258278146
+        },
+        "delta_over_always_up": 0.019867549668874218,
+        "coverage": 0.5224913494809689,
+        "ungated_accuracy": 0.41522491349480967,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 181,
+        "decision_date_count": 53,
+        "model_accuracy": 0.5414364640883977,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5138121546961326,
+          "AlwaysUpRowBaseline": 0.56353591160221,
+          "MomentumRowBaseline": 0.4696132596685083,
+          "SentimentOnlyRowBaseline": 0.5414364640883977
+        },
+        "delta_over_always_up": -0.02209944751381221,
+        "coverage": 0.6241379310344828,
+        "ungated_accuracy": 0.5310344827586206,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 148,
+        "decision_date_count": 50,
+        "model_accuracy": 0.6148648648648649,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.527027027027027,
+          "AlwaysUpRowBaseline": 0.6148648648648649,
+          "MomentumRowBaseline": 0.5540540540540541,
+          "SentimentOnlyRowBaseline": 0.6148648648648649
+        },
+        "delta_over_always_up": 0.0,
+        "coverage": 0.5323741007194245,
+        "ungated_accuracy": 0.5431654676258992,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.0007439659483126637,
+    "min_delta_over_always_up": -0.02209944751381221,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "B_gated",
+    "target": "label_direction",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 161,
+        "decision_date_count": 55,
+        "model_accuracy": 0.5093167701863354,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.45962732919254656,
+          "AlwaysUpRowBaseline": 0.5652173913043478,
+          "MomentumRowBaseline": 0.484472049689441,
+          "SentimentOnlyRowBaseline": 0.5093167701863354
+        },
+        "delta_over_always_up": -0.05590062111801242,
+        "coverage": 0.5570934256055363,
+        "ungated_accuracy": 0.47750865051903113,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 175,
+        "decision_date_count": 54,
+        "model_accuracy": 0.5257142857142857,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.46285714285714286,
+          "AlwaysUpRowBaseline": 0.5542857142857143,
+          "MomentumRowBaseline": 0.4857142857142857,
+          "SentimentOnlyRowBaseline": 0.5257142857142857
+        },
+        "delta_over_always_up": -0.02857142857142858,
+        "coverage": 0.603448275862069,
+        "ungated_accuracy": 0.5103448275862069,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 165,
+        "decision_date_count": 52,
+        "model_accuracy": 0.593939393939394,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4303030303030303,
+          "AlwaysUpRowBaseline": 0.6,
+          "MomentumRowBaseline": 0.5575757575757576,
+          "SentimentOnlyRowBaseline": 0.593939393939394
+        },
+        "delta_over_always_up": -0.006060606060605989,
+        "coverage": 0.5935251798561151,
+        "ungated_accuracy": 0.5323741007194245,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.030177551916682328,
+    "min_delta_over_always_up": -0.05590062111801242,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "B_gated",
+    "target": "label_direction",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 134,
+        "decision_date_count": 54,
+        "model_accuracy": 0.48507462686567165,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.47761194029850745,
+          "AlwaysUpRowBaseline": 0.4701492537313433,
+          "MomentumRowBaseline": 0.5149253731343284,
+          "SentimentOnlyRowBaseline": 0.48507462686567165
+        },
+        "delta_over_always_up": 0.014925373134328346,
+        "coverage": 0.4855072463768116,
+        "ungated_accuracy": 0.44565217391304346,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 99,
+        "decision_date_count": 43,
+        "model_accuracy": 0.43434343434343436,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4444444444444444,
+          "AlwaysUpRowBaseline": 0.46464646464646464,
+          "MomentumRowBaseline": 0.5656565656565656,
+          "SentimentOnlyRowBaseline": 0.43434343434343436
+        },
+        "delta_over_always_up": -0.030303030303030276,
+        "coverage": 0.3793103448275862,
+        "ungated_accuracy": 0.4674329501915709,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 84,
+        "decision_date_count": 40,
+        "model_accuracy": 0.5238095238095238,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.40476190476190477,
+          "AlwaysUpRowBaseline": 0.44047619047619047,
+          "MomentumRowBaseline": 0.5119047619047619,
+          "SentimentOnlyRowBaseline": 0.5238095238095238
+        },
+        "delta_over_always_up": 0.08333333333333337,
+        "coverage": 0.2968197879858657,
+        "ungated_accuracy": 0.46996466431095407,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": 0.022651892054877148,
+    "min_delta_over_always_up": -0.030303030303030276,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "B_gated",
+    "target": "label_peer_relative",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 127,
+        "decision_date_count": 54,
+        "model_accuracy": 0.5275590551181102,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5354330708661418,
+          "AlwaysUpRowBaseline": 0.5511811023622047,
+          "MomentumRowBaseline": 0.5196850393700787,
+          "SentimentOnlyRowBaseline": 0.5275590551181102
+        },
+        "delta_over_always_up": -0.023622047244094557,
+        "coverage": 0.4601449275362319,
+        "ungated_accuracy": 0.4855072463768116,
+        "fold_size": 386
+      },
+      {
+        "sample_count": 114,
+        "decision_date_count": 51,
+        "model_accuracy": 0.5350877192982456,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5175438596491229,
+          "AlwaysUpRowBaseline": 0.5614035087719298,
+          "MomentumRowBaseline": 0.5614035087719298,
+          "SentimentOnlyRowBaseline": 0.5350877192982456
+        },
+        "delta_over_always_up": -0.02631578947368418,
+        "coverage": 0.4367816091954023,
+        "ungated_accuracy": 0.5478927203065134,
+        "fold_size": 381
+      },
+      {
+        "sample_count": 106,
+        "decision_date_count": 53,
+        "model_accuracy": 0.5,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4716981132075472,
+          "AlwaysUpRowBaseline": 0.5471698113207547,
+          "MomentumRowBaseline": 0.5377358490566038,
+          "SentimentOnlyRowBaseline": 0.5
+        },
+        "delta_over_always_up": -0.047169811320754707,
+        "coverage": 0.3745583038869258,
+        "ungated_accuracy": 0.4558303886925795,
+        "fold_size": 384
+      }
+    ],
+    "mean_delta_over_always_up": -0.03236921601284448,
+    "min_delta_over_always_up": -0.047169811320754707,
+    "excluded_folds": [],
+    "track": "next_day",
+    "architecture": "B_gated",
+    "target": "label_peer_relative",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 119,
+        "decision_date_count": 24,
+        "model_accuracy": 0.6134453781512605,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.6218487394957983,
+          "AlwaysUpRowBaseline": 0.6386554621848739,
+          "MomentumRowBaseline": 0.3949579831932773,
+          "SentimentOnlyRowBaseline": 0.5546218487394958
+        },
+        "delta_over_always_up": -0.025210084033613356,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 122,
+        "decision_date_count": 24,
+        "model_accuracy": 0.5819672131147541,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4918032786885246,
+          "AlwaysUpRowBaseline": 0.5491803278688525,
+          "MomentumRowBaseline": 0.5245901639344263,
+          "SentimentOnlyRowBaseline": 0.5
+        },
+        "delta_over_always_up": 0.032786885245901565,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 97,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5979381443298969,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4845360824742268,
+          "AlwaysUpRowBaseline": 0.5670103092783505,
+          "MomentumRowBaseline": 0.4020618556701031,
+          "SentimentOnlyRowBaseline": 0.5154639175257731
+        },
+        "delta_over_always_up": 0.030927835051546393,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.012834878754611534,
+    "min_delta_over_always_up": -0.025210084033613356,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "label_direction",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 119,
+        "decision_date_count": 24,
+        "model_accuracy": 0.6218487394957983,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5378151260504201,
+          "AlwaysUpRowBaseline": 0.6386554621848739,
+          "MomentumRowBaseline": 0.3949579831932773,
+          "SentimentOnlyRowBaseline": 0.5546218487394958
+        },
+        "delta_over_always_up": -0.01680672268907557,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 122,
+        "decision_date_count": 24,
+        "model_accuracy": 0.5655737704918032,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5491803278688525,
+          "AlwaysUpRowBaseline": 0.5491803278688525,
+          "MomentumRowBaseline": 0.5245901639344263,
+          "SentimentOnlyRowBaseline": 0.5
+        },
+        "delta_over_always_up": 0.016393442622950727,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 97,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5567010309278351,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5876288659793815,
+          "AlwaysUpRowBaseline": 0.5670103092783505,
+          "MomentumRowBaseline": 0.4020618556701031,
+          "SentimentOnlyRowBaseline": 0.5154639175257731
+        },
+        "delta_over_always_up": -0.010309278350515427,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": -0.00357418613888009,
+    "min_delta_over_always_up": -0.01680672268907557,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "label_direction",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 125,
+        "decision_date_count": 24,
+        "model_accuracy": 0.448,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.496,
+          "AlwaysUpRowBaseline": 0.456,
+          "MomentumRowBaseline": 0.48,
+          "SentimentOnlyRowBaseline": 0.464
+        },
+        "delta_over_always_up": -0.008000000000000007,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 118,
+        "decision_date_count": 24,
+        "model_accuracy": 0.5423728813559322,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5254237288135594,
+          "AlwaysUpRowBaseline": 0.5423728813559322,
+          "MomentumRowBaseline": 0.4830508474576271,
+          "SentimentOnlyRowBaseline": 0.5084745762711864
+        },
+        "delta_over_always_up": 0.0,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 108,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5370370370370371,
+          "AlwaysUpRowBaseline": 0.42592592592592593,
+          "MomentumRowBaseline": 0.4351851851851852,
+          "SentimentOnlyRowBaseline": 0.4537037037037037
+        },
+        "delta_over_always_up": 0.07407407407407407,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.02202469135802469,
+    "min_delta_over_always_up": -0.008000000000000007,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "label_peer_relative",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 125,
+        "decision_date_count": 24,
+        "model_accuracy": 0.432,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.504,
+          "AlwaysUpRowBaseline": 0.456,
+          "MomentumRowBaseline": 0.48,
+          "SentimentOnlyRowBaseline": 0.464
+        },
+        "delta_over_always_up": -0.02400000000000002,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 118,
+        "decision_date_count": 24,
+        "model_accuracy": 0.5169491525423728,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4830508474576271,
+          "AlwaysUpRowBaseline": 0.5423728813559322,
+          "MomentumRowBaseline": 0.4830508474576271,
+          "SentimentOnlyRowBaseline": 0.5084745762711864
+        },
+        "delta_over_always_up": -0.025423728813559365,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 108,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5462962962962963,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.48148148148148145,
+          "AlwaysUpRowBaseline": 0.42592592592592593,
+          "MomentumRowBaseline": 0.4351851851851852,
+          "SentimentOnlyRowBaseline": 0.4537037037037037
+        },
+        "delta_over_always_up": 0.12037037037037035,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.023648880518936988,
+    "min_delta_over_always_up": -0.025423728813559365,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "label_peer_relative",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 165,
+        "decision_date_count": 24,
+        "rmse": 0.05569286058367727,
+        "information_coefficient": null,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 160,
+        "decision_date_count": 24,
+        "rmse": 0.058278331693257385,
+        "information_coefficient": null,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 146,
+        "decision_date_count": 23,
+        "rmse": 0.04607361298609022,
+        "information_coefficient": null,
+        "fold_size": 146
+      }
+    ],
+    "mean_rmse": 0.053348268421008295,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "return",
+    "model": "lasso"
+  },
+  {
+    "target_column": "return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 165,
+        "decision_date_count": 24,
+        "rmse": 0.05606150938111862,
+        "information_coefficient": 0.08040051655120686,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 160,
+        "decision_date_count": 24,
+        "rmse": 0.06083190854752354,
+        "information_coefficient": 0.00776095881387314,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 146,
+        "decision_date_count": 23,
+        "rmse": 0.04684946240641797,
+        "information_coefficient": -0.015937711406716622,
+        "fold_size": 146
+      }
+    ],
+    "mean_rmse": 0.054580960111686706,
+    "mean_information_coefficient": 0.024074587986121127,
+    "min_information_coefficient": -0.015937711406716622,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "return",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 165,
+        "decision_date_count": 24,
+        "rmse": 0.04487911360747405,
+        "information_coefficient": null,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 160,
+        "decision_date_count": 24,
+        "rmse": 0.04328249627188717,
+        "information_coefficient": 4.384103051514851e-19,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 146,
+        "decision_date_count": 23,
+        "rmse": 0.03892360657927333,
+        "information_coefficient": null,
+        "fold_size": 146
+      }
+    ],
+    "mean_rmse": 0.04236173881954485,
+    "mean_information_coefficient": 4.384103051514851e-19,
+    "min_information_coefficient": 4.384103051514851e-19,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "peer_relative_return",
+    "model": "lasso"
+  },
+  {
+    "target_column": "peer_relative_return",
+    "target_type": "regression",
+    "folds": [
+      {
+        "sample_count": 165,
+        "decision_date_count": 24,
+        "rmse": 0.04441090812707773,
+        "information_coefficient": 0.18573567945414363,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 160,
+        "decision_date_count": 24,
+        "rmse": 0.04619200336016106,
+        "information_coefficient": -0.08663453216344734,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 146,
+        "decision_date_count": 23,
+        "rmse": 0.039309133392357754,
+        "information_coefficient": -0.01779017958011427,
+        "fold_size": 146
+      }
+    ],
+    "mean_rmse": 0.043304014959865515,
+    "mean_information_coefficient": 0.02710365590352734,
+    "min_information_coefficient": -0.08663453216344734,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "A_stacked",
+    "target": "peer_relative_return",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 90,
+        "decision_date_count": 24,
+        "model_accuracy": 0.6222222222222222,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4444444444444444,
+          "AlwaysUpRowBaseline": 0.6333333333333333,
+          "MomentumRowBaseline": 0.4222222222222222,
+          "SentimentOnlyRowBaseline": 0.6222222222222222
+        },
+        "delta_over_always_up": -0.011111111111111072,
+        "coverage": 0.7563025210084033,
+        "ungated_accuracy": 0.6302521008403361,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 87,
+        "decision_date_count": 24,
+        "model_accuracy": 0.5632183908045977,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.47126436781609193,
+          "AlwaysUpRowBaseline": 0.5517241379310345,
+          "MomentumRowBaseline": 0.5172413793103449,
+          "SentimentOnlyRowBaseline": 0.5632183908045977
+        },
+        "delta_over_always_up": 0.011494252873563204,
+        "coverage": 0.7131147540983607,
+        "ungated_accuracy": 0.5901639344262295,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 71,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5492957746478874,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5211267605633803,
+          "AlwaysUpRowBaseline": 0.5352112676056338,
+          "MomentumRowBaseline": 0.36619718309859156,
+          "SentimentOnlyRowBaseline": 0.5492957746478874
+        },
+        "delta_over_always_up": 0.014084507042253613,
+        "coverage": 0.7319587628865979,
+        "ungated_accuracy": 0.5567010309278351,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.004822549601568582,
+    "min_delta_over_always_up": -0.011111111111111072,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "B_gated",
+    "target": "label_direction",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_direction",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 86,
+        "decision_date_count": 24,
+        "model_accuracy": 0.627906976744186,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5930232558139535,
+          "AlwaysUpRowBaseline": 0.6395348837209303,
+          "MomentumRowBaseline": 0.5,
+          "SentimentOnlyRowBaseline": 0.627906976744186
+        },
+        "delta_over_always_up": -0.011627906976744207,
+        "coverage": 0.7226890756302521,
+        "ungated_accuracy": 0.6302521008403361,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 76,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5263157894736842,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4868421052631579,
+          "AlwaysUpRowBaseline": 0.5131578947368421,
+          "MomentumRowBaseline": 0.5526315789473685,
+          "SentimentOnlyRowBaseline": 0.5263157894736842
+        },
+        "delta_over_always_up": 0.013157894736842035,
+        "coverage": 0.6229508196721312,
+        "ungated_accuracy": 0.5327868852459017,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 73,
+        "decision_date_count": 23,
+        "model_accuracy": 0.589041095890411,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5205479452054794,
+          "AlwaysUpRowBaseline": 0.5753424657534246,
+          "MomentumRowBaseline": 0.3972602739726027,
+          "SentimentOnlyRowBaseline": 0.589041095890411
+        },
+        "delta_over_always_up": 0.013698630136986356,
+        "coverage": 0.7525773195876289,
+        "ungated_accuracy": 0.6185567010309279,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.0050762059656947285,
+    "min_delta_over_always_up": -0.011627906976744207,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "B_gated",
+    "target": "label_direction",
+    "model": "xgboost"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 37,
+        "decision_date_count": 20,
+        "model_accuracy": 0.5405405405405406,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.5945945945945946,
+          "AlwaysUpRowBaseline": 0.5135135135135135,
+          "MomentumRowBaseline": 0.5135135135135135,
+          "SentimentOnlyRowBaseline": 0.5405405405405406
+        },
+        "delta_over_always_up": 0.027027027027027084,
+        "coverage": 0.3135593220338983,
+        "ungated_accuracy": 0.5169491525423728,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 44,
+        "decision_date_count": 22,
+        "model_accuracy": 0.45454545454545453,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4772727272727273,
+          "AlwaysUpRowBaseline": 0.36363636363636365,
+          "MomentumRowBaseline": 0.4772727272727273,
+          "SentimentOnlyRowBaseline": 0.45454545454545453
+        },
+        "delta_over_always_up": 0.09090909090909088,
+        "coverage": 0.4074074074074074,
+        "ungated_accuracy": 0.5092592592592593,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.058968058968058984,
+    "min_delta_over_always_up": 0.027027027027027084,
+    "excluded_folds": [
+      {
+        "fold_size": 165,
+        "sample_count": 43,
+        "decision_date_count": 19,
+        "reason": "below minimum sample floor (20 distinct dates)"
+      }
+    ],
+    "track": "swing",
+    "architecture": "B_gated",
+    "target": "label_peer_relative",
+    "model": "l1_logistic"
+  },
+  {
+    "target_column": "label_peer_relative",
+    "target_type": "classification",
+    "folds": [
+      {
+        "sample_count": 63,
+        "decision_date_count": 24,
+        "model_accuracy": 0.4603174603174603,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.47619047619047616,
+          "AlwaysUpRowBaseline": 0.42857142857142855,
+          "MomentumRowBaseline": 0.5555555555555556,
+          "SentimentOnlyRowBaseline": 0.4603174603174603
+        },
+        "delta_over_always_up": 0.031746031746031744,
+        "coverage": 0.504,
+        "ungated_accuracy": 0.496,
+        "fold_size": 165
+      },
+      {
+        "sample_count": 53,
+        "decision_date_count": 23,
+        "model_accuracy": 0.5660377358490566,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4716981132075472,
+          "AlwaysUpRowBaseline": 0.5094339622641509,
+          "MomentumRowBaseline": 0.5660377358490566,
+          "SentimentOnlyRowBaseline": 0.5660377358490566
+        },
+        "delta_over_always_up": 0.05660377358490565,
+        "coverage": 0.4491525423728814,
+        "ungated_accuracy": 0.5508474576271186,
+        "fold_size": 160
+      },
+      {
+        "sample_count": 45,
+        "decision_date_count": 21,
+        "model_accuracy": 0.5111111111111111,
+        "baseline_accuracies": {
+          "RandomRowBaseline": 0.4666666666666667,
+          "AlwaysUpRowBaseline": 0.5111111111111111,
+          "MomentumRowBaseline": 0.4888888888888889,
+          "SentimentOnlyRowBaseline": 0.5111111111111111
+        },
+        "delta_over_always_up": 0.0,
+        "coverage": 0.4166666666666667,
+        "ungated_accuracy": 0.5555555555555556,
+        "fold_size": 146
+      }
+    ],
+    "mean_delta_over_always_up": 0.029449935110312464,
+    "min_delta_over_always_up": 0.0,
+    "excluded_folds": [],
+    "track": "swing",
+    "architecture": "B_gated",
+    "target": "label_peer_relative",
+    "model": "xgboost"
+  }
+]

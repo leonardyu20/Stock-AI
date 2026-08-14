@@ -53,7 +53,7 @@ class DatasetBuilder:
         articles = filter_relevant_articles(articles, ticker)
         scored = self.scorer.score_all(articles)
 
-        features = self.aggregator.aggregate(scored, decision_date)
+        features = self.aggregator.aggregate(scored, decision_date, lookback_days=lookback_days)
         if features is None:
             return None
 
