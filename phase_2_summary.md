@@ -16,21 +16,64 @@ trading via Alpaca) is cancelled** — no candidate was ever locked from
 validation in any phase, and the one measurable signal is spent before a daily
 strategy could act on it. See `phase_2b_summary.md` Section 11.
 
-**Two things in THIS document are affected and are open work:**
-- **This phase's Lasso arms are probably degenerate, not negative.** Phase 2b
-  found that `Lasso()` at its default `alpha=1.0`, on `StandardScaler`-ed
-  features against ~0.01-scale returns, shrinks every coefficient to zero —
-  producing a constant prediction and an undefined IC, which is a non-result
-  rather than a null. This document's regression trials used the same defaults
-  on the same return scale (decision C, kept deliberately untuned). If they
-  were degenerate too, then "93 trials, no edge" overstates the evidence in
-  exactly the way phase 2b's "0/26" did before it was examined. **Auditing
-  this is the highest-priority open item in the project**, because it concerns
-  the accuracy of this document's own record rather than the search for an
-  edge.
-- **Guardrail 13 below (live/paper trading as the final check) will not be
-  exercised.** The principle stands; there is simply nothing to put through
-  it. It is annotated, not removed.
+**Guardrail 13 below (live/paper trading as the final check) will not be
+exercised.** The principle stands; there is simply nothing to put through it.
+It is annotated, not removed.
+
+---
+
+### AUDIT (run after phase 2b): most of this phase's model-search trials produced no measurement
+
+Phase 2b found its own Lasso arms degenerate and flagged that this phase used
+the same settings. The audit was run against the recorded results in
+`data/results/`, and it confirmed that — and found something larger.
+
+**Of the 60 model-search trials recorded across the three tracks, 20 (33%)
+produced a usable number.** The other 40 failed in two distinct ways:
+
+| Track | Trials | Informative | Degenerate (constant prediction) | Zero folds evaluated |
+|---|---|---|---|---|
+| Next-day | 12 | 8 | 4 | 0 |
+| Swing | 24 | 12 | 4 | 8 |
+| Long-horizon | 24 | **0** | 0 | **24** |
+
+**Failure 1 — Lasso degeneracy (8 trials), mechanism confirmed directly.**
+Refitting `Pipeline([StandardScaler, Lasso()])` on this phase's own cached
+rows (22,176 of them): **0 of 16 coefficients non-zero**, prediction variance
+1.9e-37, every prediction exactly equal to the training mean. At `alpha=1.0`
+against a target whose mean |return| is 0.0147, the L1 penalty dominates
+completely. The recorded ICs of `None` and ~1e-18 were floating-point noise
+around a constant, not weak signal. Scale-appropriate alphas confirm the
+diagnosis: `alpha=0.001` recovers 1 of 16 coefficients, `alpha=0.0001`
+recovers 8.
+
+**Failure 2 — no folds evaluated (32 trials), and this is the bigger one.**
+Every fold fell below the 20-distinct-date sample floor and was excluded, so
+the trial evaluated nothing at all. **All 24 long-horizon model-search trials
+failed this way** — that track's model search contributed literally zero
+measurements. The 8 swing cases are its h=20 horizon, where a 3-year
+validation block yields ~37 non-overlapping decision dates, ~12 per fold.
+
+**What this does and does not change.** It does *not* reverse the conclusion:
+no quant-only edge was found, and nothing here hides a positive result — an
+excluded fold and a constant prediction are both non-measurements, not
+suppressed wins. The harness behaved correctly throughout, excluding and
+recording rather than silently averaging. What it changes is the **strength of
+the evidence**: "93 trials, no edge" reads as 93 tests that came back
+negative, when a large share of the model-search half never produced a test.
+The honest statement is that the quant-only conclusion rests on the rule-based
+signal searches plus roughly 20 informative model-search trials — still a
+negative result, but a materially weaker one than the headline count implies.
+
+This is the same correction phase 2b applied to its own "0/26" (really 0/13),
+found by the same question: *how many of these trials could have produced a
+signal at all?* Worth asking of any trial count in this project.
+
+**Follow-on work, not done:** re-running the 8 degenerate Lasso arms with a
+scale-appropriate alpha would be 8 NEW trials under guardrail 3 and needs its
+own pre-registration. The 32 zero-fold trials cannot be rescued by tuning —
+they need more independent observations than the data affords, which is the
+same wall phase 2b hit (its Section 7a).
 
 **Status as of this document:** Phase 1 (`phase_1_summary.md`) found no
 news-sentiment edge over "always predict up" for AAPL, individually or

@@ -4,8 +4,9 @@
 (Section 7a), and a follow-up event study (Section 7b) explains why every
 phase of this project returned a null: news sentiment is real but fully
 priced by the opening bell.** The sealed test blocks were never touched, since
-no candidate was ever locked from validation. Section 10 assesses the one
-remaining expansion that attacks the finding rather than restating it.
+no candidate was ever locked from validation. Phase 2c is cancelled
+(Section 11), the one remaining expansion was probed and found not feasible
+on this data source (Section 12), and the project's open work is closed.
 
 *Everything below Section 7a was written as the plan, before implementation,
 and is left as written — the sections it pre-registered (the date-block split,
@@ -959,21 +960,25 @@ should be revived, not skipped.
 
 ### Open work, in the order it is worth doing
 
-1. **Density feasibility probe for a wider universe (Section 10).** ~30 API
-   calls, `scripts/verify_news_density.py`, 20-30 candidates across coverage
-   tiers. Settles whether the one remaining hypothesis — that incorporation
-   speed depends on attention, so Q2 may be positive for lightly-covered
-   names — is testable at all. If the low-coverage tier has no news to score,
-   that is the answer and the project is finished.
-2. **Audit phase 2a's Lasso arms for the same degeneracy found in 2b
-   (Section 7a).** `Lasso()` at default `alpha=1.0` on standardised features
-   against ~0.01-scale returns shrank every coefficient to zero here,
-   producing constant predictions and undefined ICs — reported as `degenerate`,
-   not as nulls. Phase 2a used the same defaults on the same return scale, so
-   some of its 93 trials were likely non-results rather than negative results.
-   Cheap to check, and it is about the accuracy of this project's own record
-   rather than about finding an edge. **Do this even if nothing else
-   proceeds.**
+1. ~~**Density feasibility probe for a wider universe**~~ **DONE — the
+   expansion is not feasible. See Section 10's verdict.** 24 tickers across
+   four coverage tiers, June 2025, 24 requests. Polygon's coverage turns out
+   to be concentrated on a handful of tech mega-caps and essentially absent
+   everywhere else: JPM returned 16 raw articles for the whole month, P&G,
+   Goldman Sachs and Lowe's returned **zero**, and the mid- and small-cap
+   tiers averaged well under one relevant article per month. The hypothesis
+   that lightly-covered names might price news more slowly cannot be tested
+   on this data source, because those names have no news in it to score.
+2. ~~**Audit phase 2a's Lasso arms**~~ **DONE — and it found more than
+   expected.** Confirmed: 8 of phase 2a's regression trials were degenerate
+   (0 of 16 Lasso coefficients non-zero, every prediction equal to the
+   training mean). But the audit also found **32 further trials that
+   evaluated zero folds** — every fold below the distinct-date floor,
+   including *all 24* long-horizon model-search trials. Of 60 model-search
+   trials across 2a's three tracks, **20 (33%) produced a usable number**.
+   The conclusion there is unchanged (nothing hides a positive; both failure
+   modes are non-measurements), but the evidence is materially weaker than
+   "93 trials" implies. Recorded in `phase_2_summary.md`'s audit section.
 3. **Event-time work inside the overnight window**, if the data ever exists.
    Section 7b localised the entire measurable effect to
    close -> open. Testing whether any part of it is capturable needs
@@ -994,3 +999,58 @@ should be revived, not skipped.
   The power problem has to be fixed first or not at all.
 - **Deeper models.** Nothing in three phases suggests the bottleneck is model
   capacity; Section 7b suggests it is that the information is already priced.
+
+---
+
+## 12. Universe-expansion probe — result: not feasible, project complete
+
+Section 10 said the expansion was worth doing only if a density probe showed
+the low-coverage tier had news to score, and that if it did not, "that is the
+answer". The probe was run: 24 tickers across four coverage tiers, one month
+(2025-06), 24 requests, `scripts/verify_news_density.py`.
+
+Relevant articles per month, after dedup and phase 1's strict relevance rule:
+
+| Tier | Tickers | Raw articles/month | Non-empty 2-day windows |
+|---|---|---|---|
+| Mega-cap non-tech | JPM 16, WMT 18, XOM 13, JNJ 9, **PG 0**, HD 5 | 0-18 | 0-53% |
+| Large-cap | ADBE, NKE, CAT, TGT 5-20; **GS 0, LOW 0** | 0-20 | 0-68% |
+| Mid-cap | ETSY 2, CROX 2, FIVE 5, WING 2; **YETI 0, PLNT 0** | 0-5 | 0-16% |
+| Small-cap | UFPT 2, CALM 1; **HELE 0, WDFC 0, LNN 0, JBSS 0** | 0-2 | 0-16% |
+
+For comparison, AAPL in a comparable month: 232 raw articles.
+
+**The finding is not "small caps are thin" — it is that Polygon's coverage is
+concentrated on a handful of tech mega-caps and is close to absent
+everywhere else.** JPMorgan, Procter & Gamble, Goldman Sachs and Home Depot
+are among the largest companies in the world, and Polygon's news feed carries
+0-18 articles a month on them against AAPL's 232. This is a property of the
+data source, not of the market's attention: these companies are covered
+exhaustively by the financial press. Polygon simply does not carry it at this
+tier.
+
+**Consequence: the expansion hypothesis cannot be tested here.** Section 10's
+mechanism — that lightly-covered names may price news more slowly, so Q2's
+tradeable correlation might be positive where it is zero for mega-caps — is a
+good hypothesis and remains untested. It cannot be tested on this data source,
+because the names it concerns have no news in it. A different provider with
+genuine breadth would be a prerequisite, and Section 4's provider evaluation
+already found none among the tiers available to this project.
+
+**This closes the project's open work.** Every item Section 11 listed is now
+resolved or ruled out:
+- the universe expansion — not feasible (this section);
+- the 2a Lasso audit — done, and it found 40 of 60 model-search trials
+  produced no measurement (`phase_2_summary.md`'s audit section);
+- overnight-window event-time work — needs intraday execution data this
+  project's data sources do not provide;
+- the calibrated-alpha reruns — low value, since XGBoost already covered those
+  targets and returned negative min-fold ICs.
+
+**Final position.** Three phases, no tradeable edge, and one clean mechanistic
+explanation for why: news sentiment is real and measurable — it moves with the
+overnight session containing the article, 24.5 bp between positive and
+negative — and it is fully priced by the opening bell (Section 7b). The
+project's output is that finding, the negative results supporting it, and a
+leakage-audited pipeline that produced them under pre-registered discipline.
+Both are worth more than a fourth null would have been.
