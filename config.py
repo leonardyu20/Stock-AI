@@ -9,13 +9,26 @@ go unnoticed -- e.g. GridSearchRunner setting `config.LOOKBACK_DAYS` needs
 every reader to look the attribute up live on the shared module object.
 """
 
+import os
 from dataclasses import dataclass
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"
 WINDOW_START = "2024-01-01"
 WINDOW_END = "2024-04-30"
-POLYGON_KEY = "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT"
+
+# Read from the environment, never hardcoded. The previous literal key was
+# committed to git history and pushed, so it must be treated as compromised and
+# revoked at Polygon rather than merely deleted from here -- removing a secret
+# from the working tree does not retract what was published.
+#
+#     export POLYGON_API_KEY="..."
+#
+# Empty by default rather than raising at import time: every module imports
+# config, but only live fetches need a key, and multi-mode runs read from the
+# article cache without one. A missing key therefore surfaces as a failed
+# fetch in the one place it matters, instead of breaking every script and test.
+POLYGON_KEY = os.environ.get("POLYGON_API_KEY", "")
 
 DATABASE_PATH = "pipeline.db"  # shared SQLite file: articles, sentiment_scores, price_bars
 CACHE_PATH = DATABASE_PATH   # FinBertScorer's default cache path (kept distinct in case it's ever split out)

@@ -19,19 +19,29 @@ open the provider's current API docs and fix the adapter — the four checks
 stay the same regardless.
 """
 
-import requests
+import os
 from datetime import datetime, timezone
+
+import requests
 
 # ----------------------------- CONFIG -------------------------------------
 STOCK = "AAPL"          # one liquid, heavily-covered ticker
 WINDOW_START = "2021-08-03"   # a specific past window, >1 year back ideally
 WINDOW_END   = "2021-08-09"
 
+# From the environment, never hardcoded. All four literals that used to sit
+# here were committed to git history and pushed, so they must be revoked at
+# each provider rather than just deleted from this file. Export whichever ones
+# you actually need; a provider with no key reports a failed request, which is
+# also how this harness reports a provider that has stopped working:
+#
+#     export POLYGON_API_KEY="..."      MARKETAUX_API_KEY="..."
+#     export ALPHAVANTAGE_API_KEY="..." FINNHUB_API_KEY="..."
 KEYS = {
-    "marketaux":     "GRbfA27Ihr1l8d4sopmrLYDG73zGPfTwtb5HahuJ",
-    "alphavantage":  "16AASP1N06LU8UT5",
-    "finnhub":       "d9h1t0hr01qhv00ke6cgd9h1t0hr01qhv00ke6d0",
-    "polygon":       "n03_AfJWuwFV0gmpfCmgTghXuL8Kn3wT",
+    "marketaux":     os.environ.get("MARKETAUX_API_KEY", ""),
+    "alphavantage":  os.environ.get("ALPHAVANTAGE_API_KEY", ""),
+    "finnhub":       os.environ.get("FINNHUB_API_KEY", ""),
+    "polygon":       os.environ.get("POLYGON_API_KEY", ""),
 }
 # --------------------------------------------------------------------------
 
